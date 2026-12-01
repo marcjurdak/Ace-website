@@ -194,8 +194,14 @@ module.exports = async function handler(req, res) {
   // A check that the key works, touching no order and dispatching nobody.
   if (body.action === "ping") {
     const have = { key: !!env("WAKILNI_KEY"), secret: !!env("WAKILNI_SECRET") };
+    // Names only, never values: enough to spot a typo or the wrong environment.
+    const seen = Object.keys(process.env).filter((k) => /wakilni/i.test(k)).sort();
+    const where = { vercel_env: env("VERCEL_ENV") || "(none)", deployed: env("VERCEL_GIT_COMMIT_SHA").slice(0, 7) || "(none)" };
     if (!have.key || !have.secret) {
-      return send(200, { ok: false, base: BASE, have, reason: "The key or secret is not set in Vercel yet, or the site has not been redeployed since they were added." });
+      return send(200, { ok: false, base: BASE, have, names_the_site_can_see: seen, where,
+        reason: seen.length
+          ? "Variables with a Wakilni-ish name exist but not under the exact names WAKILNI_KEY and WAKILNI_SECRET."
+          : "This deployment has no Wakilni variables at all: either they were saved after this deployment was built, or they are not set for Production." });
     }
     try {
       const tok = await token();
