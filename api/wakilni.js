@@ -63,21 +63,26 @@ async function sb(path, opts = {}) {
 
 // Their docs show the token call as GET carrying a body, which many HTTP stacks
 // refuse to send. Try it as written, then fall back to POST.
-async function token() {
+async function token(base) {
+  const host = (base || BASE).replace(/\/+$/, "");
   const body = JSON.stringify({ key: wk.key(), secret: wk.secret() });
-  const url = `${BASE}/api/v2/third_party/auth_token`;
+  const url = `${host}/api/v2/third_party/auth_token`;
+  const tried = [];
   for (const method of ["GET", "POST"]) {
     try {
       const r = await fetch(url, { method, body, headers: { "Content-Type": "application/json", Accept: "application/json" } });
       const text = await r.text();
-      if (!r.ok) { log("warn", "token attempt failed", { method, status: r.status }); continue; }
-      const j = text ? JSON.parse(text) : {};
-      if (j && j.token) return j.token;
+      let j = null; try { j = text ? JSON.parse(text) : null; } catch { /* their replies are not always JSON */ }
+      if (r.ok && j && j.token) return { token: j.token, method, host };
+      // keep what they actually said, so a wrong host or a rejected key says so plainly
+      tried.push({ method, status: r.status, said: String(text).replace(/\s+/g, " ").slice(0, 200) });
     } catch (e) {
-      log("warn", "token attempt threw", { method, error: String(e.message || e).slice(0, 120) });
+      tried.push({ method, error: String(e.message || e).slice(0, 160) });
     }
   }
-  throw new Error("Wakilni would not issue a token. Check WAKILNI_KEY and WAKILNI_SECRET.");
+  const err = new Error("Wakilni would not issue a token from " + host);
+  err.tried = tried; err.host = host;
+  throw err;
 }
 
 async function call(tok, path, opts = {}) {
@@ -129,7 +134,7 @@ function packagesFor(order) {
 }
 
 async function dispatchOrder(order) {
-  const tok = await token();
+  const tok = (await token()).token;
   const area = await areaName(tok, order.city);
   const pt = coordsFrom(order.map_link);
 
@@ -221,15 +226,26 @@ module.exports = async function handler(req, res) {
           ? "Variables with a Wakilni-ish name exist but not under the exact names WAKILNI_KEY and WAKILNI_SECRET."
           : "This deployment has no Wakilni variables at all: either they were saved after this deployment was built, or they are not set for Production." });
     }
-    try {
-      const tok = await token();
-      return send(200, { ok: true, base: BASE, have, token_length: String(tok).length,
-        auto_send: wk.enabled(),
-        using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
-        note: "Wakilni accepted the key and issued a token." });
-    } catch (e) {
-      return send(200, { ok: false, base: BASE, have, error: String(e.message || e).slice(0, 300) });
+    // Asking for a token creates nothing and dispatches nobody, so it is safe to ask
+    // each host in turn and find out which one this key belongs to.
+    const hosts = [BASE, "https://api-dev.wakilni.com", "https://api.wakilni.com"]
+      .filter((h, i, a) => a.indexOf(h) === i);
+    const report = [];
+    for (const h of hosts) {
+      try {
+        const t = await token(h);
+        return send(200, { ok: true, host: h, method: t.method, have, where,
+          auto_send: wk.enabled(),
+          using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
+          also_tried: report, note: "Wakilni accepted the key on this host and issued a token." });
+      } catch (e) {
+        report.push({ host: h, attempts: e.tried || [{ error: String(e.message || e).slice(0, 160) }] });
+      }
     }
+    return send(200, { ok: false, have, where, default_host: BASE,
+      using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
+      hosts_tried: report,
+      reason: "Both values are present, but no Wakilni host accepted them." });
   }
 
   const id = String(body.order_id || "");
