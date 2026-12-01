@@ -307,7 +307,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
     <img class="logo-light" src="/logo-word-black.png" alt="ACE"><img class="logo-dark" src="/logo-word-white.png" alt="ACE">
     <h1>Admin</h1>
     <div id="loginForm">
-      <label class="fld"><span>Email</span><input type="email" id="lEmail" autocomplete="username" inputmode="email"></label>
+      <label class="fld"><span>Username or email</span><input type="text" id="lEmail" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
       <label class="fld"><span>Password</span><input type="password" id="lPass" autocomplete="current-password"></label>
       <button class="btn" id="lBtn">Sign in</button>
       <div class="err" id="lErr" aria-live="polite"></div>
@@ -598,14 +598,20 @@ async function authRoute(session){
   show("app");if(!booted){booted=true;boot()}
 }
 db.auth.onAuthStateChange((ev,session)=>{if(ev==="PASSWORD_RECOVERY")recovering=true;setTimeout(()=>authRoute(session),0)});
+// Staff get a username, not an email: behind the scenes it is an address on
+// the shop's own staff domain, so the sign-in screen takes either.
+const ADMIN_STAFF_DOMAIN="staff.aceforathletes.com";
+const signInId=raw=>{const v=String(raw||"").trim().toLowerCase();
+  return v&&!v.includes("@")?v+"@"+ADMIN_STAFF_DOMAIN:v};
 $("#lBtn").onclick=async()=>{
-  const email=$("#lEmail").value.trim(),password=$("#lPass").value;$("#lErr").textContent="";
-  if(!email||!password){$("#lErr").textContent="Enter your email and password.";return}
+  const email=signInId($("#lEmail").value),password=$("#lPass").value;$("#lErr").textContent="";
+  if(!email||!password){$("#lErr").textContent="Enter your username or email, and your password.";return}
   $("#lBtn").disabled=true;const {error}=await db.auth.signInWithPassword({email,password});$("#lBtn").disabled=false;
-  if(error)$("#lErr").textContent=/invalid/i.test(error.message)?"Wrong email or password.":error.message;
+  if(error)$("#lErr").textContent=/invalid/i.test(error.message)?"Wrong username or password.":error.message;
 };
 $("#lPass").addEventListener("keydown",e=>{if(e.key==="Enter")$("#lBtn").click()});
 $("#forgotBtn").onclick=async()=>{const email=$("#lEmail").value.trim();if(!email){$("#lErr").textContent="Type your email above first, then tap Forgot password.";return}
+  if(!email.includes("@")){$("#lErr").textContent="Ask the owner to set you a new password — a username has no email to send a link to.";return}
   const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+"/admin"});$("#lErr").textContent=error?error.message:"Check your email for a link to set a new password."};
 $("#rBtn").onclick=async()=>{const password=$("#rPass").value;if(password.length<8){$("#rErr").textContent="Use at least 8 characters.";return}
   const {error}=await db.auth.updateUser({password});if(error){$("#rErr").textContent=error.message;return}
@@ -3397,32 +3403,69 @@ const PERMS=[
 ];
 const NEW_STAFF={sell:true,inventory_view:true};
 
+/* Staff sign in with a username and a password the owner gives them here.
+   Making the account itself needs a key the browser must never hold, so that
+   part happens on the server at /api/staff. */
+const STAFF_DOMAIN="staff.aceforathletes.com";
+async function staffApi(body){
+  const {data}=await db.auth.getSession();
+  const r=await fetch("/api/staff",{method:"POST",
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+((data.session&&data.session.access_token)||"")},
+    body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok)throw Object.assign(new Error(j.error||("Something went wrong ("+r.status+")")),j);
+  return j;
+}
+// Letters and digits that can't be confused when read out loud or over the phone.
+function makePass(){
+  const L="abcdefghijkmnpqrstuvwxyz",D="23456789";
+  const pick=(set,n)=>{const r=new Uint32Array(n);crypto.getRandomValues(r);
+    return Array.from(r).map(x=>set[x%set.length]).join("")};
+  return pick(L,4)+"-"+pick(D,4)+"-"+pick(L,4);
+}
 async function pStaff(){
   const {data,error}=await db.from("staff").select("*").order("created_at");
   if(error)throw error;
   const rows=data||[];
+  // Which of them can actually sign in. If the server is unreachable the page
+  // still works; it just doesn't claim to know.
+  let state=null;
+  try{state=(await staffApi({action:"status"})).accounts||{}}catch(e){state=null}
+  const canIn=s=>state?!!state[String(s.email||"").toLowerCase()]:null;
+  const isUser=s=>String(s.email||"").toLowerCase().endsWith("@"+STAFF_DOMAIN);
+  const loginOf=s=>isUser(s)?String(s.email).split("@")[0]:String(s.email||"");
+
   V.innerHTML=`<div class="pagehead"><h1>Staff &amp; permissions</h1></div>
-    <p class="help" style="margin:-8px 0 16px">Everyone here signs in at this same address with their own email.
-      A new person first makes an ordinary account on the website, then you add that email below.
+    <p class="help" style="margin:-8px 0 16px">Give someone a username and a password below and they sign in at this
+      same address — they need nothing else, no email and no account of their own.
       Every switch is checked by the database, not just hidden on screen.</p>
 
     <div class="card" style="margin-bottom:18px">
       <h2>Add someone</h2>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <label class="fld" style="margin:0;flex:1;min-width:200px"><span>Their email</span>
-          <input type="email" id="stEmail" placeholder="name@example.com" autocomplete="off"></label>
-        <label class="fld" style="margin:0;flex:1;min-width:160px"><span>Name</span>
+        <label class="fld" style="margin:0;flex:1;min-width:150px"><span>Name</span>
           <input type="text" id="stName" placeholder="Rami" maxlength="60"></label>
+        <label class="fld" style="margin:0;flex:1;min-width:150px"><span>Username</span>
+          <input type="text" id="stEmail" placeholder="rami" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="fld" style="margin:0;flex:1;min-width:170px"><span>Password</span>
+          <input type="text" id="stPass" placeholder="at least 8 characters" autocomplete="off" spellcheck="false"></label>
+        <button type="button" class="btn ghost" id="stMake">Make one up</button>
         <button class="btn" id="stAdd">Add</button>
       </div>
-      <p class="help" id="stMsg" style="margin:10px 0 0">A new starter can ring up sales and see inventory. Nothing else until you switch it on.</p>
+      <p class="help" id="stMsg" style="margin:10px 0 0">A new starter can ring up sales and see inventory. Nothing else until you switch it on.
+        Write the password down and hand it over — you can change it here any time, but you can't read it back.</p>
+      <p class="help" style="margin:8px 0 0">Already has an ACE website account? Type their email instead of a username and
+        leave the password empty — they keep signing in with their own.</p>
     </div>
 
-    ${rows.length?rows.map((s,i)=>`<div class="card" style="margin-bottom:14px" data-staff="${esc(s.id)}">
+    ${rows.length?rows.map((s,i)=>`<div class="card" style="margin-bottom:14px" data-staff="${esc(s.id)}" data-email="${esc(s.email||"")}">
       <div class="row between" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
         <div><h2 style="margin:0">${esc(s.name||s.email)}</h2>
-          <div class="muted" style="font-size:13px;margin-top:2px">${esc(s.email)}</div></div>
-        <div class="row" style="gap:8px">
+          <div class="muted" style="font-size:13px;margin-top:2px">
+            ${isUser(s)?`signs in as <b>${esc(loginOf(s))}</b>`:esc(s.email)}
+            ${canIn(s)===false?` · <span style="color:var(--bad)">no password yet</span>`:""}</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn ghost sm" data-pass>${canIn(s)===false?"Give a password":"Change password"}</button>
           <label class="toggle" style="margin:0"><input type="checkbox" data-active ${s.active?"checked":""}> Can sign in</label>
           <button class="btn danger sm" data-remove>Remove</button>
         </div>
@@ -3467,18 +3510,50 @@ async function pStaff(){
       if(e)return say(card,"Couldn't remove: "+e.message,true);
       toast("Removed");pStaff();
     };
+    $("[data-pass]",card).onclick=async()=>{
+      const sug=makePass();
+      const pass=prompt("New password for "+(card.querySelector("h2").textContent||"this person")+
+        ".\n\nWrite it down — you can change it again later, but you can't read it back.\n\nSuggestion: "+sug,sug);
+      if(pass===null)return;
+      if(String(pass).trim().length<8)return say(card,"The password needs at least 8 characters.",true);
+      const b=$("[data-pass]",card);b.disabled=true;
+      try{const j=await staffApi({action:"password",staff_id:id,password:String(pass).trim()});
+        say(card,j.created?"Password set — they can sign in now":"Password changed");
+        b.textContent="Change password";toast("Password saved")}
+      catch(e){say(card,e.message,true)}
+      finally{b.disabled=false}
+    };
   });
 
+  $("#stMake").onclick=()=>{$("#stPass").value=makePass();$("#stPass").focus()};
   $("#stAdd").onclick=async()=>{
-    const email=$("#stEmail").value.trim().toLowerCase(),name=$("#stName").value.trim();
+    const login=$("#stEmail").value.trim().toLowerCase(),name=$("#stName").value.trim(),pass=$("#stPass").value.trim();
     const msg=$("#stMsg");msg.style.color="var(--bad)";
-    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return msg.textContent="That email doesn't look right.";
-    if(rows.some(s=>(s.email||"").toLowerCase()===email))return msg.textContent="That person is already on the list.";
-    const {data:ins,error:e}=await db.from("staff")
-      .insert({email,name:name||null,perms:NEW_STAFF}).select("id");
-    if(e)return msg.textContent=/duplicate|unique/i.test(e.message)?"That person is already on the list.":"Couldn't add: "+e.message;
-    if(!ins||!ins.length)return msg.textContent="Not saved — your sign-in may have expired. Reload and sign in again.";
-    toast("Added");pStaff();
+    if(!login)return msg.textContent="Type a username for them, or their email address.";
+    if(rows.some(s=>(s.email||"").toLowerCase()===login||(s.email||"").toLowerCase()===login+"@"+STAFF_DOMAIN))
+      return msg.textContent="That person is already on the list.";
+
+    // An email with no password is the old route: they already have an ACE
+    // account and keep their own password.
+    if(!pass&&login.includes("@")){
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login))return msg.textContent="That email doesn't look right.";
+      const {data:ins,error:e}=await db.from("staff").insert({email:login,name:name||null,perms:NEW_STAFF}).select("id");
+      if(e)return msg.textContent=/duplicate|unique/i.test(e.message)?"That person is already on the list.":"Couldn't add: "+e.message;
+      if(!ins||!ins.length)return msg.textContent="Not saved — your sign-in may have expired. Reload and sign in again.";
+      toast("Added");return pStaff();
+    }
+    if(!pass)return msg.textContent="Give them a password too, or tap “Make one up”.";
+    if(pass.length<8)return msg.textContent="The password needs at least 8 characters.";
+
+    const b=$("#stAdd");b.disabled=true;
+    try{
+      const j=await staffApi({action:"create",login,password:pass,name});
+      toast("Added — "+j.login+" can sign in now");
+      alert("Done.\n\nThey sign in at this same address with:\n\nUsername:  "+j.login+
+            "\nPassword:  "+pass+"\n\nWrite it down now — you can change it later, but you can't read it back.");
+      pStaff();
+    }catch(e){msg.textContent=e.message}
+    finally{b.disabled=false}
   };
 }
 
