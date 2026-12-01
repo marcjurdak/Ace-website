@@ -96,6 +96,29 @@ input[type=range]{width:100%;accent-color:var(--fg)}
 .nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;text-decoration:none;font-weight:600;font-size:14px;color:var(--muted)}
 .nav a:hover{background:var(--surface2);color:var(--fg)}
 .nav a[aria-current="page"]{background:var(--surface2);color:var(--fg)}
+/* grouped menu: a small heading per group, and Men / ACE for Her open to show their pages */
+.navgroup{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;
+  color:var(--muted);opacity:.65;padding:14px 10px 5px}
+.navgroup:first-child{padding-top:2px}
+.navparent{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:7px;
+  background:none;cursor:pointer;font:inherit;font-weight:600;font-size:14px;color:var(--muted);text-align:left}
+.navparent:hover{background:var(--surface2);color:var(--fg)}
+.navparent.open{color:var(--fg)}
+.navparent>span{flex:1}
+.navparent .chev{width:15px;height:15px;flex:none;transition:transform .18s}
+.navparent.open .chev{transform:rotate(90deg)}
+.nav .navkids a{padding-left:38px;font-size:13px;font-weight:500}
+/* staff permission switches */
+.permgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:14px}
+.permrow{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);
+  border-radius:9px;cursor:pointer;background:var(--surface)}
+.permrow.on{border-color:var(--fg);background:var(--surface2)}
+.permrow input{margin-top:2px;flex:none}
+.permrow span{display:block;font-size:13.5px;line-height:1.35}
+.permrow em{display:block;font-style:normal;color:var(--muted);font-size:12px;margin-top:2px}
+/* needs attention */
+.alertrow{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;
+  padding:12px 0;border-bottom:1px solid var(--line)}
 .nav svg{width:18px;height:18px;flex-shrink:0}
 .nav .badge{margin-left:auto}
 .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:6px;padding:8px}
@@ -307,28 +330,6 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
   <aside class="side" id="side">
     <div class="brand"><img class="logo-light" src="/logo-word-black.png" alt="ACE"><img class="logo-dark" src="/logo-word-white.png" alt="ACE"><span>Admin</span></div>
     <nav class="nav" id="nav">
-      <a href="#/home" data-r="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
-      <a href="#/analytics" data-r="analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16M8 16V11M12 16V7M16 16v-3"/></svg>Analytics</a>
-      <a href="#/orders" data-r="orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16l-1.5 12.5a1 1 0 0 1-1 .9h-11a1 1 0 0 1-1-.9z"/><path d="M8 7a4 4 0 0 1 8 0"/></svg>Orders<span class="badge" id="navNew" hidden>0</span></a>
-      <a href="#/sale" data-r="sale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h2l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 9H6.5"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>In-store sale</a>
-      <a href="#/inventory" data-r="inventory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M12 12v8"/></svg>Inventory<span class="badge" id="navLow" hidden>0</span></a>
-      <a href="#/products" data-r="products"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3l-5 4 3 3 2-1.5V21h8V8.5L18 10l3-3-5-4c0 2-2 3-4 3S8 5 8 3z"/></svg>Main products</a>
-      <a href="#/categories" data-r="categories" style="padding-left:38px;font-size:13px">Categories</a>
-      <a href="#/sizing" data-r="sizing" style="padding-left:38px;font-size:13px">Size charts</a>
-      <a href="#/her" data-r="her"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.4-7 10-7 10z"/></svg>ACE for Her<span class="badge" id="navHer" hidden>Soon</span></a>
-      <a href="#/her/products" data-r="her/products" style="padding-left:38px;font-size:13px">Products</a>
-      <a href="#/her/categories" data-r="her/categories" style="padding-left:38px;font-size:13px">Categories</a>
-      <a href="#/her/sizing" data-r="her/sizing" style="padding-left:38px;font-size:13px">Size charts</a>
-      <a href="#/customers" data-r="customers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Customers</a>
-      <a href="#/discounts" data-r="discounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.5"/></svg>Discounts</a>
-      <a href="#/influencers" data-r="influencers" style="padding-left:38px;font-size:13px">Influencers</a>
-      <a href="#/bundles" data-r="bundles" style="padding-left:38px;font-size:13px">Bundles</a>
-      <a href="#/accounts" data-r="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/><path d="M19 3v4M17 5h4"/></svg>Accounts</a>
-      <a href="#/emails" data-r="emails"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5L12 13l8.5-6.5"/></svg>Emails</a>
-      <a href="#/waitlist" data-r="waitlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2.6"/></svg>Early access</a>
-      <a href="#/reviews" data-r="reviews"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>Reviews<span class="badge" id="navRev" hidden>0</span></a>
-      <a href="#/store" data-r="store"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M3 9h18"/></svg>Online store</a>
-      <a href="#/settings" data-r="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
     </nav>
     <div class="side-foot">
       <a class="btn ghost sm" href="/" target="_blank" rel="noopener">View website</a>
@@ -437,6 +438,90 @@ async function uploadVideo(file,kind){
 
 /* =============== data =============== */
 let ORDERS=[],PRODUCTS=[],DISCOUNTS=[],SETTINGS={},ME="";
+/* =============== WHO IS SIGNED IN, AND WHAT THEY MAY DO =============== */
+// The database is the authority: my_access() decides, and every write is checked
+// there too. Hiding a menu item is a courtesy, never the security.
+let ACCESS={role:"none",perms:{}};
+const can=k=>!!(ACCESS.perms||{})[k];
+const ICONS={
+  home:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg>",
+  orders:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 7h16l-1.5 12.5a1 1 0 0 1-1 .9h-11a1 1 0 0 1-1-.9z\"/><path d=\"M8 7a4 4 0 0 1 8 0\"/></svg>",
+  sale:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M3 6h2l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 9H6.5\"/><circle cx=\"9.5\" cy=\"20\" r=\"1.4\"/><circle cx=\"17\" cy=\"20\" r=\"1.4\"/></svg>",
+  inventory:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M3 8l9-4 9 4-9 4z\"/><path d=\"M3 8v8l9 4 9-4V8\"/><path d=\"M12 12v8\"/></svg>",
+  analytics:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 19V5M4 19h16M8 16V11M12 16V7M16 16v-3\"/></svg>",
+  products:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M8 3l-5 4 3 3 2-1.5V21h8V8.5L18 10l3-3-5-4c0 2-2 3-4 3S8 5 8 3z\"/></svg>",
+  her:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M12 21s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.4-7 10-7 10z\"/></svg>",
+  customers:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4 4-6 8-6s7 2 8 6\"/></svg>",
+  accounts:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z\"/><path d=\"M4 21c1-4 4-6 8-6s7 2 8 6\"/><path d=\"M19 3v4M17 5h4\"/></svg>",
+  emails:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3.5 6.5L12 13l8.5-6.5\"/></svg>",
+  waitlist:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M4 6h16M4 12h16M4 18h10\"/><circle cx=\"19\" cy=\"18\" r=\"2.6\"/></svg>",
+  reviews:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z\"/></svg>",
+  discounts:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8\" r=\"1.5\"/></svg>",
+  store:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M8 21h8M3 9h18\"/></svg>",
+  settings:"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z\"/></svg>"
+};
+const NAV=[
+  {group:"Today",items:[
+    {r:"home",label:"Home",icon:"home",perm:""},
+    {r:"alerts",label:"Needs attention",icon:"orders",perm:"inventory_view",badge:"navAlert"},
+    {r:"sale",label:"In-store sale",icon:"sale",perm:"sell"}]},
+  {group:"Selling",items:[
+    {r:"orders",label:"Orders",icon:"orders",perm:"orders_view",badge:"navNew"},
+    {r:"inventory",label:"Inventory",icon:"inventory",perm:"inventory_view",badge:"navLow"},
+    {r:"sales",label:"Sales & products",icon:"analytics",perm:"reports"},
+    {r:"analytics",label:"Analytics",icon:"analytics",perm:"reports"}]},
+  {group:"Catalogue",items:[
+    {label:"Men",icon:"products",perm:"products",kids:[
+      {r:"products",label:"Products"},{r:"categories",label:"Categories"},{r:"sizing",label:"Size charts"}]},
+    {label:"ACE for Her",icon:"her",perm:"products",badge:"navHer",kids:[
+      {r:"her",label:"Coming soon page"},{r:"her/products",label:"Products"},
+      {r:"her/categories",label:"Categories"},{r:"her/sizing",label:"Size charts"}]}]},
+  {group:"Customers",items:[
+    {r:"customers",label:"Customers",icon:"customers",perm:"customers"},
+    {r:"accounts",label:"Accounts",icon:"accounts",perm:"customers"},
+    {r:"emails",label:"Emails",icon:"emails",perm:"marketing"},
+    {r:"waitlist",label:"Early access",icon:"waitlist",perm:"marketing"},
+    {r:"reviews",label:"Reviews",icon:"reviews",perm:"marketing",badge:"navRev"}]},
+  {group:"Offers",items:[
+    {r:"discounts",label:"Discounts",icon:"discounts",perm:"marketing"},
+    {r:"bundles",label:"Bundles",perm:"marketing"},
+    {r:"influencers",label:"Influencers",perm:"marketing"}]},
+  {group:"Setup",items:[
+    {r:"store",label:"Online store",icon:"store",perm:"settings"},
+    {r:"staff",label:"Staff & permissions",icon:"customers",perm:"staff"},
+    {r:"settings",label:"Settings",icon:"settings",perm:"settings"}]}
+];
+// which permission a route needs, built from the menu itself so the two cannot drift
+const ROUTE_PERM=(()=>{const m={};NAV.forEach(g=>g.items.forEach(i=>{
+  if(i.r)m[i.r]=i.perm||"";
+  (i.kids||[]).forEach(k=>m[k.r]=i.perm||"")}));return m})();
+const mayOpen=path=>{const p=ROUTE_PERM[path];
+  if(p===undefined){const base=path.split("/")[0];const q=ROUTE_PERM[base];return q===undefined?true:(!q||can(q))}
+  return !p||can(p)};
+
+function renderNav(){
+  const path=location.hash.replace(/^#\/?/,"").split("?")[0];
+  const inside=i=>(i.kids||[]).some(k=>path===k.r||path.startsWith(k.r+"/"));
+  const badge=b=>b?`<span class="badge" id="${b}" hidden>0</span>`:"";
+  const icon=k=>ICONS[k]||'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="7"/></svg>';
+  $("#nav").innerHTML=NAV.map(g=>{
+    const items=g.items.filter(i=>!i.perm||can(i.perm));
+    if(!items.length)return "";
+    return `<div class="navgroup">${esc(g.group)}</div>`+items.map(i=>{
+      if(i.kids){const open=inside(i);
+        return `<button type="button" class="navparent${open?" open":""}" data-kids="${esc(i.label)}" aria-expanded="${open}">
+            ${icon(i.icon)}<span>${esc(i.label)}</span>${badge(i.badge)}
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+          <div class="navkids"${open?"":" hidden"}>${i.kids.map(k=>
+            `<a href="#/${k.r}" data-r="${k.r}">${esc(k.label)}</a>`).join("")}</div>`}
+      return `<a href="#/${i.r}" data-r="${i.r}">${icon(i.icon)}${esc(i.label)}${badge(i.badge)}</a>`;
+    }).join("");
+  }).join("");
+  $$("#nav .navparent").forEach(b=>b.onclick=()=>{
+    const kids=b.nextElementSibling,open=kids.hidden;
+    kids.hidden=!open;b.classList.toggle("open",open);b.setAttribute("aria-expanded",open?"true":"false")});
+}
+
 async function loadOrders(){const {data,error}=await db.from("orders").select("*").order("created_at",{ascending:false}).limit(2000);if(error)throw error;ORDERS=data||[];updateBadge();return ORDERS}
 async function loadProducts(){const {data,error}=await db.from("products").select("*").order("position").order("created_at");if(error)throw error;PRODUCTS=data||[];return PRODUCTS}
 async function loadCategories(){const {data,error}=await db.from("categories").select("*").order("position").order("created_at");if(error)throw error;CATEGORIES=data||[];herBadge();return CATEGORIES}
@@ -501,9 +586,15 @@ function loginMode(m){$("#loginForm").hidden=m!=="login";$("#resetForm").hidden=
 async function authRoute(session){
   if(recovering){show("login");loginMode("reset");return}
   if(!session){show("login");loginMode("login");return}
-  const {data:ok,error}=await db.rpc("is_admin");
-  if(error||!ok){show("login");loginMode("notadmin");return}
-  ME=session.user.email;$("#whoami").textContent=ME;
+  // my_access decides: the owner gets everything, a staff member gets what is
+  // switched on for them, and anyone else is turned away.
+  const {data:acc,error}=await db.rpc("my_access");
+  const perms=(acc&&acc.perms)||{};
+  if(error||!acc||acc.role==="none"||!Object.keys(perms).some(k=>perms[k])){
+    show("login");loginMode("notadmin");return}
+  ACCESS={role:acc.role,perms};
+  ME=session.user.email;$("#whoami").textContent=(acc.name?acc.name+" · ":"")+ME;
+  renderNav();
   show("app");if(!booted){booted=true;boot()}
 }
 db.auth.onAuthStateChange((ev,session)=>{if(ev==="PASSWORD_RECOVERY")recovering=true;setTimeout(()=>authRoute(session),0)});
@@ -536,10 +627,21 @@ async function router(){
   // Nav items can be one or two levels deep ("her/products"), so the item that
   // lights up is the longest one the current path starts with.
   const path=parts.join("/");
+  renderNav();
+  // The database refuses anything they are not allowed to do; this is just so a
+  // staff member meets a plain sentence instead of an error.
+  if(!mayOpen(path)&&!mayOpen(r)){
+    $("#mTitle").textContent="";
+    $("#side").classList.remove("open");$("#scrim").hidden=true;
+    V.innerHTML=`<div class="empty"><h2 style="margin:0 0 6px">Not your part of the shop</h2>
+      <p class="muted" style="margin:0">You don't have access to this page. Ask Marc if you need it.</p></div>`;
+    return;
+  }
   let bestNav="";
   $$("#nav a").forEach(a=>{const d=a.dataset.r||"";if(d&&(path===d||path.startsWith(d+"/"))&&d.length>bestNav.length)bestNav=d});
   $$("#nav a").forEach(a=>a.setAttribute("aria-current",(a.dataset.r||"")===bestNav?"page":"false"));
   $("#mTitle").textContent=({home:"Home",analytics:"Analytics",orders:"Orders",products:"Main products",categories:"Categories",sizing:"Size charts",guides:"Size guides",bundles:"Bundles",influencers:"Influencers",reviews:"Reviews",waitlist:"Early access",accounts:"Accounts",emails:"Emails",customers:"Customers",discounts:"Discounts",store:"Online store",settings:"Settings",sale:"In-store sale",inventory:"Inventory",
+    staff:"Staff & permissions",alerts:"Needs attention",sales:"Sales & products",
     her:"ACE for Her","her/products":"ACE for Her — Products","her/categories":"ACE for Her — Categories","her/sizing":"ACE for Her — Size charts"})[path]||({home:"Home",products:"Main products",categories:"Categories",sizing:"Size charts",her:"ACE for Her"})[r]||"";
   $("#side").classList.remove("open");$("#scrim").hidden=true;
   V.innerHTML=`<div class="empty" style="border:0;background:none"><span class="spin"></span></div>`;window.scrollTo(0,0);
@@ -573,6 +675,9 @@ async function router(){
     else if(r==="inventory")await pInventory();
     else if(r==="store")await pStore();
     else if(r==="settings")await pSettings();
+    else if(r==="staff")await pStaff();
+    else if(r==="alerts")await pAlerts();
+    else if(r==="sales")await pSalesReport();
     else go("#/home");
   }catch(e){console.error(e);V.innerHTML=`<div class="empty">Something went wrong loading this page: ${esc(e.message||e)}<br><br><button class="btn ghost sm" onclick="router()">Try again</button></div>`}
 }
@@ -847,6 +952,9 @@ async function pSale(){
             <option value="other">Other</option>
           </select></label>
         <label class="fld"><span>Note (optional)</span><input type="text" id="slNote" maxlength="200"></label>
+        <label class="toggle" style="margin:2px 0 4px"><input type="checkbox" id="slSkip"> Already off the shelf</label>
+        <p class="help" style="margin:-2px 0 6px">Tick this for a sale you took off the shelf yourself. The inventory is
+          left alone and the sale waits in <b>Needs attention</b> until you say otherwise.</p>
         <button class="btn" id="slDone" style="width:100%;margin-top:6px" disabled>Complete sale</button>
         <p class="help" id="slMsg" style="margin:10px 0 0"></p>
       </div>
@@ -1064,6 +1172,7 @@ async function completeSale(){
     payment_type:$("#slPay").value,
     notes:$("#slNote").value.trim(),
     welcome:welcomeWanted(),
+    skip_stock:!!($("#slSkip")&&$("#slSkip").checked),
     items:SALE.lines.map(l=>({product_id:l.product_id,color:l.color,size:l.size,qty:l.qty}))
   })});
   btn.textContent="Complete sale";
@@ -1071,9 +1180,12 @@ async function completeSale(){
   showReceipt(data,who);
   SALE.lines=[];SALE.account=null;SALE.welcome=0;
   if($("#saWel"))$("#saWel").checked=false;   // the next customer is a new question
+  const skipped=!!($("#slSkip")&&$("#slSkip").checked);
+  if($("#slSkip"))$("#slSkip").checked=false; // and so is this one
   await loadProducts();
-  refreshSale();lowBadge();
-  toast("Sale completed — order #"+data.order_number);
+  refreshSale();lowBadge();alertBadge();
+  toast(skipped?("Sale saved — stock left alone, waiting in Needs attention")
+               :("Sale completed — order #"+data.order_number));
 }
 
 function receiptText(r){
@@ -3066,6 +3178,247 @@ async function pStore(){
     c=JSON.parse(pub);changed();rebuild()};
 }
 
+/* =============== SALES & PRODUCTS =============== */
+let SR={from:null,to:null,open:null,init:false};
+async function pSalesReport(){
+  if(!SR.init){SR.init=true;SR.from=bToday();SR.to=bToday()}
+  const {data,error}=await db.rpc("best_sellers",{p_from:SR.from,p_to:SR.to});
+  if(error)throw error;
+  const S=data||{},items=S.items||[];
+  const money2=v=>money(v||0);
+  const range=(SR.from||SR.to)?`${SR.from||"the start"} to ${SR.to||"today"}`:"all time";
+
+  V.innerHTML=`<div class="pagehead"><h1>Sales &amp; products</h1></div>
+    <div class="card" style="margin-bottom:18px">
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <label class="fld" style="margin:0"><span>From</span><input type="date" id="srFrom" value="${esc(SR.from||"")}"></label>
+        <label class="fld" style="margin:0"><span>To</span><input type="date" id="srTo" value="${esc(SR.to||"")}"></label>
+        ${[["today","Today"],["yest","Yesterday"],["7","Last 7 days"],["30","Last 30 days"],["all","Since opening"]]
+          .map(([q,l])=>`<button type="button" class="btn ghost sm" data-q="${q}">${l}</button>`).join("")}
+      </div>
+      <p class="help" style="margin:10px 0 0">Counted by the shop's own day in Beirut. Cancelled orders are left out.
+        Click a product to see its day-by-day history and the orders it came from.</p>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k">Pieces sold</div><div class="v">${S.pieces||0}</div>
+        <div class="muted" style="font-size:12px;margin-top:3px">across ${S.orders||0} sale${(S.orders||0)===1?"":"s"}</div></div>
+      ${can("money")?`<div class="metric"><div class="k">Taken</div><div class="v">${money2(S.taken)}</div>
+        <div class="muted" style="font-size:12px;margin-top:3px">${money2(S.pieces_value)} before discounts</div></div>
+      <div class="metric"><div class="k">Average sale</div><div class="v">${money2(S.average_sale)}</div>
+        <div class="muted" style="font-size:12px;margin-top:3px">${S.store_orders||0} counter · ${S.online_orders||0} website</div></div>
+      <div class="metric"><div class="k">Given away</div>
+        <div class="v">${money2((Number(S.bundle_savings)||0)+(Number(S.welcome_savings)||0)+(Number(S.other_discounts)||0))}</div>
+        <div class="muted" style="font-size:12px;margin-top:3px">${money2(S.bundle_savings)} bundles · ${money2(S.other_discounts)} discounts</div></div>`:""}
+    </div>
+
+    ${items.length?`<div class="card" style="margin-top:18px"><h2>Best sellers · ${esc(range)}</h2>
+      <table class="tbl"><thead><tr><th>Product</th><th class="num">Pieces</th>${can("money")?'<th class="num">Value</th>':""}</tr></thead>
+      <tbody>${items.map((p,i)=>`<tr data-item="${esc(p.name||"")}" style="cursor:pointer">
+        <td><b>${esc(p.name||"(deleted)")}</b>${i===0?' <span class="pilltag">best seller</span>':""}
+          <div class="muted" style="font-size:12px;margin-top:3px">${(p.variants||[]).map(v=>esc(v.colour)+" "+esc(v.size)+" ×"+v.pieces).join(" · ")}</div></td>
+        <td class="num"><b>${p.pieces}</b></td>${can("money")?`<td class="num">${money2(p.value)}</td>`:""}</tr>
+        <tr data-detail="${esc(p.name||"")}" hidden><td colspan="${can("money")?3:2}" style="background:var(--surface2)">
+          <div data-detailbody class="muted" style="font-size:13px">Loading…</div></td></tr>`).join("")}
+      </tbody></table></div>`
+      :`<div class="empty" style="margin-top:18px"><h2 style="margin:0 0 6px">Nothing sold</h2>
+        <p class="muted" style="margin:0">No sales in these days.</p></div>`}`;
+
+  const reload=()=>{SR.open=null;pSalesReport()};
+  $("#srFrom").onchange=e=>{SR.from=e.target.value||null;reload()};
+  $("#srTo").onchange=e=>{SR.to=e.target.value||null;reload()};
+  $$("[data-q]",V).forEach(b=>b.onclick=()=>{const q=b.dataset.q;
+    if(q==="today"){SR.from=bToday();SR.to=bToday()}
+    else if(q==="yest"){SR.from=bAgo(1);SR.to=bAgo(1)}
+    else if(q==="all"){SR.from=null;SR.to=null}
+    else{SR.from=bAgo(+q-1);SR.to=bToday()}
+    reload()});
+
+  $$("[data-item]",V).forEach(row=>row.onclick=async()=>{
+    const name=row.dataset.item;
+    const det=V.querySelector(`[data-detail="${CSS.escape(name)}"]`);
+    if(!det)return;
+    if(!det.hidden){det.hidden=true;return}
+    $$("[data-detail]",V).forEach(d=>d.hidden=true);
+    det.hidden=false;
+    const body=$("[data-detailbody]",det);
+    const {data:d,error:e}=await db.rpc("product_sales",{p_product:name,p_from:SR.from,p_to:SR.to});
+    if(e){body.textContent=e.message;return}
+    const days=(d.by_day||[]),ords=(d.orders||[]);
+    body.innerHTML=`<div class="row" style="gap:18px;flex-wrap:wrap;margin-bottom:10px">
+        <span><b>${d.pieces}</b> pieces</span><span><b>${d.orders_count}</b> orders</span>
+        ${can("money")?`<span><b>${money(d.value||0)}</b></span>`:""}</div>
+      ${days.length?`<div style="margin-bottom:10px">${days.map(x=>
+        `<div class="row between" style="padding:3px 0"><span>${new Date(x.day).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}</span>
+         <span><b>${x.pieces}</b>${can("money")?` · ${money(x.value||0)}`:""}</span></div>`).join("")}</div>`:""}
+      ${ords.length?`<table class="tbl"><thead><tr><th>Order</th><th>When</th><th>Who</th><th>What</th><th class="num">Qty</th></tr></thead>
+        <tbody>${ords.map(o=>`<tr><td><a href="#/orders/${o.order_number}">#${o.order_number}</a></td>
+          <td>${new Date(o.when_at).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}</td>
+          <td>${esc(o.customer||"Walk-in")}</td><td>${esc(o.what||"")}</td>
+          <td class="num">${o.qty}</td></tr>`).join("")}</tbody></table>`:""}`;
+  });
+}
+
+/* =============== NEEDS ATTENTION =============== */
+// One flag on every order says whether its pieces came off the shelf. Anything
+// still false is a sale the inventory does not know about yet.
+async function loadPending(){
+  const {data,error}=await db.from("orders")
+    .select("id,order_number,created_at,first_name,last_name,channel,status,total,items,stock_applied")
+    .eq("stock_applied",false).order("created_at",{ascending:false}).limit(200);
+  if(error)throw error;
+  return data||[];
+}
+async function alertBadge(){
+  try{
+    const {count,error}=await db.from("orders").select("id",{count:"exact",head:true}).eq("stock_applied",false);
+    if(error)return;
+    const b=$("#navAlert");if(b){b.hidden=!count;b.textContent=count||0}
+  }catch(e){}
+}
+async function pAlerts(){
+  const rows=await loadPending();
+  alertBadge();
+  const line=o=>(o.items||[]).map(i=>`${i.qty}× ${esc(i.name||"")}${i.color?" · "+esc(i.color):""}${i.size?" · "+esc(i.size):""}`).join("<br>");
+  V.innerHTML=`<div class="pagehead"><h1>Needs attention</h1></div>
+    <p class="help" style="margin:-8px 0 16px">Sales whose pieces have not been taken off the shelf. A sale lands here when
+      it was rung up with <b>Already off the shelf</b> ticked, or when something went wrong. Take it off here and the
+      inventory matches the shop again.</p>
+    ${rows.length?`<div class="card">
+      ${rows.map(o=>`<div class="alertrow" data-o="${esc(o.id)}">
+        <div><b>#${o.order_number}</b> · ${new Date(o.created_at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
+          · ${esc(((o.first_name||"")+" "+(o.last_name||"")).trim()||"Walk-in")}
+          <span class="pilltag">${o.channel==="store"?"counter":"website"}</span>
+          <div class="muted" style="font-size:13px;margin-top:5px">${line(o)}</div></div>
+        <div class="row" style="gap:8px">
+          <a class="btn ghost sm" href="#/orders/${o.order_number}">Open</a>
+          ${can("inventory_edit")?`<button class="btn sm" data-take>Take off the shelf</button>`:""}
+        </div>
+        <p class="help" data-msg style="margin:0;width:100%"></p>
+      </div>`).join("")}
+    </div>`:`<div class="empty"><h2 style="margin:0 0 6px">Nothing waiting</h2>
+      <p class="muted" style="margin:0">Every sale has come off the shelf. Your inventory matches your orders.</p></div>`}`;
+
+  $$("[data-take]",V).forEach(b=>b.onclick=async()=>{
+    const row=b.closest("[data-o]"),msg=$("[data-msg]",row);
+    b.disabled=true;msg.style.color="";msg.textContent="Taking it off…";
+    const {data,error}=await db.rpc("apply_order_stock",{p_order_id:row.dataset.o,p_direction:"deduct"});
+    if(error){b.disabled=false;msg.style.color="var(--bad)";msg.textContent=error.message;return}
+    const ch=(data&&data.changes)||[];
+    msg.textContent=ch.length?("Done · "+ch.map(c=>`${c.name} ${c.color} ${c.size}: ${c.from} → ${c.to}`).join(", "))
+      :"Done. Nothing was counted for these pieces, so no number moved.";
+    toast("Stock updated");
+    // only redraw if they are still on this page; otherwise this would paint over
+    // whatever they opened in the meantime
+    setTimeout(()=>{lowBadge();alertBadge();
+      if(location.hash.replace(/^#\/?/,"").split("/")[0]==="alerts")pAlerts()},1400);
+  });
+}
+
+/* =============== STAFF & PERMISSIONS =============== */
+// Each switch is a permission the database checks on every write. Turning one off
+// here is not cosmetic: the function behind it refuses the action as well.
+const PERMS=[
+  ["sell","Ring up sales","Use the In-store sale screen and take payment"],
+  ["inventory_view","See inventory","Open the stock grid and the needs-attention list"],
+  ["inventory_edit","Change stock","Edit counts, and take an order off the shelf by hand"],
+  ["orders_view","See orders","Open the orders list and each order"],
+  ["orders_edit","Change orders","Status, payment, discounts and delivery on an order"],
+  ["money","See money","Takings and totals, rather than just the price of what is being sold"],
+  ["reports","Reports","Analytics and Sales & products"],
+  ["customers","Customers","Customer names, phone numbers, emails and accounts"],
+  ["products","Products","Add and edit products, categories and size charts"],
+  ["marketing","Marketing","Discounts, bundles, influencers, emails, reviews, early access"],
+  ["settings","Settings","Shop settings and the online store"],
+  ["staff","Staff","Add staff and change what they can do"]
+];
+const NEW_STAFF={sell:true,inventory_view:true};
+
+async function pStaff(){
+  const {data,error}=await db.from("staff").select("*").order("created_at");
+  if(error)throw error;
+  const rows=data||[];
+  V.innerHTML=`<div class="pagehead"><h1>Staff &amp; permissions</h1></div>
+    <p class="help" style="margin:-8px 0 16px">Everyone here signs in at this same address with their own email.
+      A new person first makes an ordinary account on the website, then you add that email below.
+      Every switch is checked by the database, not just hidden on screen.</p>
+
+    <div class="card" style="margin-bottom:18px">
+      <h2>Add someone</h2>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <label class="fld" style="margin:0;flex:1;min-width:200px"><span>Their email</span>
+          <input type="email" id="stEmail" placeholder="name@example.com" autocomplete="off"></label>
+        <label class="fld" style="margin:0;flex:1;min-width:160px"><span>Name</span>
+          <input type="text" id="stName" placeholder="Rami" maxlength="60"></label>
+        <button class="btn" id="stAdd">Add</button>
+      </div>
+      <p class="help" id="stMsg" style="margin:10px 0 0">A new starter can ring up sales and see inventory. Nothing else until you switch it on.</p>
+    </div>
+
+    ${rows.length?rows.map((s,i)=>`<div class="card" style="margin-bottom:14px" data-staff="${esc(s.id)}">
+      <div class="row between" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div><h2 style="margin:0">${esc(s.name||s.email)}</h2>
+          <div class="muted" style="font-size:13px;margin-top:2px">${esc(s.email)}</div></div>
+        <div class="row" style="gap:8px">
+          <label class="toggle" style="margin:0"><input type="checkbox" data-active ${s.active?"checked":""}> Can sign in</label>
+          <button class="btn danger sm" data-remove>Remove</button>
+        </div>
+      </div>
+      <div class="permgrid">
+        ${PERMS.map(([k,label,help])=>`<label class="permrow${(s.perms||{})[k]?" on":""}">
+          <input type="checkbox" data-perm="${k}" ${(s.perms||{})[k]?"checked":""}>
+          <span><b>${esc(label)}</b><em>${esc(help)}</em></span></label>`).join("")}
+      </div>
+      <p class="help" data-saved style="margin:10px 0 0"></p>
+    </div>`).join(""):`<div class="empty"><h2 style="margin:0 0 6px">No staff yet</h2>
+      <p class="muted" style="margin:0">Add someone above and they will be able to sign in here.</p></div>`}`;
+
+  const say=(card,text,bad)=>{const el=$("[data-saved]",card);if(!el)return;
+    el.style.color=bad?"var(--bad)":"";el.textContent=text;
+    if(!bad)setTimeout(()=>{if(el.textContent===text)el.textContent=""},2500)};
+
+  $$("[data-staff]",V).forEach(card=>{
+    const id=card.dataset.staff;
+    const save=async(patch,card2,label)=>{
+      const {data:up,error:e}=await db.from("staff").update(patch).eq("id",id).select("id");
+      // a write that matches no row comes back without an error, so check for rows
+      if(e)return say(card2,"Couldn't save: "+e.message,true);
+      if(!up||!up.length)return say(card2,"Not saved — your sign-in may have expired. Reload and sign in again.",true);
+      say(card2,label||"Saved");
+    };
+    $$("[data-perm]",card).forEach(cb=>cb.onchange=async()=>{
+      const key=cb.dataset.perm;
+      const {data:cur}=await db.from("staff").select("perms").eq("id",id).single();
+      const perms=Object.assign({},(cur&&cur.perms)||{});
+      if(cb.checked)perms[key]=true;else delete perms[key];
+      cb.closest(".permrow").classList.toggle("on",cb.checked);
+      await save({perms,updated_at:new Date().toISOString()},card,
+        (cb.checked?"Switched on: ":"Switched off: ")+(PERMS.find(p=>p[0]===key)||[])[1]);
+    });
+    $("[data-active]",card).onchange=async e=>
+      await save({active:e.target.checked,updated_at:new Date().toISOString()},card,
+        e.target.checked?"Can sign in":"Signed out of the admin");
+    $("[data-remove]",card).onclick=async()=>{
+      if(!confirm("Remove this person? They will not be able to open the admin again."))return;
+      const {error:e}=await db.from("staff").delete().eq("id",id);
+      if(e)return say(card,"Couldn't remove: "+e.message,true);
+      toast("Removed");pStaff();
+    };
+  });
+
+  $("#stAdd").onclick=async()=>{
+    const email=$("#stEmail").value.trim().toLowerCase(),name=$("#stName").value.trim();
+    const msg=$("#stMsg");msg.style.color="var(--bad)";
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return msg.textContent="That email doesn't look right.";
+    if(rows.some(s=>(s.email||"").toLowerCase()===email))return msg.textContent="That person is already on the list.";
+    const {data:ins,error:e}=await db.from("staff")
+      .insert({email,name:name||null,perms:NEW_STAFF}).select("id");
+    if(e)return msg.textContent=/duplicate|unique/i.test(e.message)?"That person is already on the list.":"Couldn't add: "+e.message;
+    if(!ins||!ins.length)return msg.textContent="Not saved — your sign-in may have expired. Reload and sign in again.";
+    toast("Added");pStaff();
+  };
+}
+
 /* =============== SETTINGS =============== */
 async function pSettings(){
   await loadSettings();
@@ -3152,6 +3505,7 @@ async function pSettings(){
 function boot(){
   router();
   lowBadge();   // so the reorder count is right the moment the admin opens
+  alertBadge(); // and so is the count of sales still waiting to come off the shelf
   setInterval(async()=>{if(document.hidden)return;try{const before=ORDERS.length?ORDERS[0].id:null;await loadOrders();const r=location.hash.replace(/^#\/?/,"").split("/")[0]||"home";
     if(ORDERS.length&&ORDERS[0].id!==before&&before!==null){toast("New order received");if(r==="home"||(r==="orders"&&!location.hash.split("/")[2]))router()}}catch(e){}},30000);
 }
