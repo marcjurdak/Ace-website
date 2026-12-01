@@ -1326,6 +1326,28 @@ let anDays=30;
 const bDay=ms=>new Date(ms).toLocaleDateString("en-CA",{timeZone:"Asia/Beirut"});
 const bToday=()=>bDay(Date.now());
 const bAgo=n=>bDay(Date.now()-n*86400000);
+/* The same tee in black and white are two different sellers as far as the shop
+   floor is concerned, so every product's colours get their own line, with their
+   own pieces and their own money. A product sold in one colour only keeps the
+   old single line: a sub-row under it would say nothing. */
+const sizeBits=c=>(c.sizes||[]).map(s=>esc(s.size)+" "+s.pieces).join(", ");
+// Older saved reports only had colour+size variants; fall back to those so the
+// screen never comes up blank if the database answer is an old shape.
+const colourList=p=>(p.colours&&p.colours.length)?p.colours
+  :(p.variants||[]).map(v=>({colour:v.colour,pieces:v.pieces,value:0,
+                             sizes:[{size:v.size,pieces:v.pieces}]}));
+const colourLine=p=>{const l=colourList(p);
+  if(!l.length)return "";
+  if(l.length>1)return l.length+" colours · "+l.map(c=>esc(c.colour)+" ×"+c.pieces).join(" · ");
+  return esc(l[0].colour)+(sizeBits(l[0])?" · "+sizeBits(l[0]):"")};
+function colourRows(p,cols){
+  const l=colourList(p);
+  if(l.length<2)return "";
+  return l.map((c,j)=>`<tr><td style="padding-left:28px">
+      <span class="muted">↳</span> <b>${esc(c.colour)}</b>${j===0?' <span class="pilltag">best colour</span>':""}
+      ${sizeBits(c)?`<div class="muted" style="font-size:12px;margin-top:2px;padding-left:16px">${sizeBits(c)}</div>`:""}</td>
+    <td class="num">${c.pieces}</td>${cols>2?`<td class="num">${money(c.value||0)}</td>`:""}</tr>`).join("")
+}
 let bsFrom=null,bsTo=null,bsInit=false;
 async function pAnalytics(){
   if(!bsInit){bsInit=true;bsFrom=bToday();bsTo=bToday()}
@@ -1360,8 +1382,9 @@ async function pAnalytics(){
       </div>
       ${(S.items||[]).length?`<table class="tbl" style="margin-top:14px"><thead><tr><th>Item</th><th class="num">Pieces</th><th class="num">Value</th></tr></thead><tbody>
         ${(S.items||[]).map((p,i)=>`<tr><td><b>${esc(p.name||"(deleted)")}</b>${i===0?` <span class="pilltag">best seller</span>`:""}
-          <div class="muted" style="font-size:12px;margin-top:3px">${(p.variants||[]).map(v=>esc(v.colour)+" "+esc(v.size)+" ×"+v.pieces).join(" · ")}</div></td>
-          <td class="num"><b>${p.pieces}</b></td><td class="num">${money(p.value||0)}</td></tr>`).join("")}
+          <div class="muted" style="font-size:12px;margin-top:3px">${colourLine(p)}</div></td>
+          <td class="num"><b>${p.pieces}</b></td><td class="num">${money(p.value||0)}</td></tr>
+        ${colourRows(p,3)}`).join("")}
       </tbody></table>`:`<p class="muted" style="margin-top:12px">Nothing sold in these days.</p>`}
     </div>
 
@@ -3196,12 +3219,14 @@ async function pStore(){
 }
 
 /* =============== SALES & PRODUCTS =============== */
-let SR={from:null,to:null,open:null,init:false};
+let SR={from:null,to:null,open:null,init:false,by:"product"};
 async function pSalesReport(){
   if(!SR.init){SR.init=true;SR.from=bToday();SR.to=bToday()}
   const {data,error}=await db.rpc("best_sellers",{p_from:SR.from,p_to:SR.to});
   if(error)throw error;
-  const S=data||{},items=S.items||[];
+  const S=data||{},items=S.items||[],cols=S.colours||[];
+  const byColour=SR.by==="colour"&&cols.length;
+  const ncol=can("money")?3:2;
   const money2=v=>money(v||0);
   const range=(SR.from||SR.to)?`${SR.from||"the start"} to ${SR.to||"today"}`:"all time";
 
@@ -3213,8 +3238,14 @@ async function pSalesReport(){
         ${[["today","Today"],["yest","Yesterday"],["7","Last 7 days"],["30","Last 30 days"],["all","Since opening"]]
           .map(([q,l])=>`<button type="button" class="btn ghost sm" data-q="${q}">${l}</button>`).join("")}
       </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
+        <span class="muted" style="font-size:13px;align-self:center">Count:</span>
+        ${[["product","By product"],["colour","Every colour on its own"]]
+          .map(([v,l])=>`<button type="button" class="btn ${SR.by===v?"":"ghost"} sm" data-by="${v}">${l}</button>`).join("")}
+      </div>
       <p class="help" style="margin:10px 0 0">Counted by the shop's own day in Beirut. Cancelled orders are left out.
-        Click a product to see its day-by-day history and the orders it came from.</p>
+        Click a product to see its day-by-day history and the orders it came from.
+        A product sold in more than one colour shows each colour underneath it.</p>
     </div>
 
     <div class="metrics">
@@ -3229,14 +3260,23 @@ async function pSalesReport(){
         <div class="muted" style="font-size:12px;margin-top:3px">${money2(S.bundle_savings)} bundles · ${money2(S.other_discounts)} discounts</div></div>`:""}
     </div>
 
-    ${items.length?`<div class="card" style="margin-top:18px"><h2>Best sellers · ${esc(range)}</h2>
-      <table class="tbl"><thead><tr><th>Product</th><th class="num">Pieces</th>${can("money")?'<th class="num">Value</th>':""}</tr></thead>
-      <tbody>${items.map((p,i)=>`<tr data-item="${esc(p.name||"")}" style="cursor:pointer">
-        <td><b>${esc(p.name||"(deleted)")}</b>${i===0?' <span class="pilltag">best seller</span>':""}
-          <div class="muted" style="font-size:12px;margin-top:3px">${(p.variants||[]).map(v=>esc(v.colour)+" "+esc(v.size)+" ×"+v.pieces).join(" · ")}</div></td>
-        <td class="num"><b>${p.pieces}</b></td>${can("money")?`<td class="num">${money2(p.value)}</td>`:""}</tr>
-        <tr data-detail="${esc(p.name||"")}" hidden><td colspan="${can("money")?3:2}" style="background:var(--surface2)">
-          <div data-detailbody class="muted" style="font-size:13px">Loading…</div></td></tr>`).join("")}
+    ${items.length?`<div class="card" style="margin-top:18px">
+      <h2>Best sellers · ${esc(range)}</h2>
+      <table class="tbl"><thead><tr><th>${byColour?"Product and colour":"Product"}</th><th class="num">Pieces</th>${can("money")?'<th class="num">Value</th>':""}</tr></thead>
+      <tbody>${byColour
+        ? cols.map((c,i)=>`<tr data-item="${esc(c.name||"")}" data-key="c${i}" style="cursor:pointer">
+            <td><b>${esc(c.name||"(deleted)")}</b> <span class="muted">·</span> <b>${esc(c.colour)}</b>${i===0?' <span class="pilltag">best seller</span>':""}
+              ${sizeBits(c)?`<div class="muted" style="font-size:12px;margin-top:3px">${sizeBits(c)}</div>`:""}</td>
+            <td class="num"><b>${c.pieces}</b></td>${can("money")?`<td class="num">${money2(c.value)}</td>`:""}</tr>
+            <tr data-detail="c${i}" hidden><td colspan="${ncol}" style="background:var(--surface2)">
+              <div data-detailbody class="muted" style="font-size:13px">Loading…</div></td></tr>`).join("")
+        : items.map((p,i)=>`<tr data-item="${esc(p.name||"")}" data-key="p${i}" style="cursor:pointer">
+            <td><b>${esc(p.name||"(deleted)")}</b>${i===0?' <span class="pilltag">best seller</span>':""}
+              <div class="muted" style="font-size:12px;margin-top:3px">${colourLine(p)}</div></td>
+            <td class="num"><b>${p.pieces}</b></td>${can("money")?`<td class="num">${money2(p.value)}</td>`:""}</tr>
+            ${colourRows(p,ncol)}
+            <tr data-detail="p${i}" hidden><td colspan="${ncol}" style="background:var(--surface2)">
+              <div data-detailbody class="muted" style="font-size:13px">Loading…</div></td></tr>`).join("")}
       </tbody></table></div>`
       :`<div class="empty" style="margin-top:18px"><h2 style="margin:0 0 6px">Nothing sold</h2>
         <p class="muted" style="margin:0">No sales in these days.</p></div>`}`;
@@ -3250,10 +3290,11 @@ async function pSalesReport(){
     else if(q==="all"){SR.from=null;SR.to=null}
     else{SR.from=bAgo(+q-1);SR.to=bToday()}
     reload()});
+  $$("[data-by]",V).forEach(b=>b.onclick=()=>{SR.by=b.dataset.by;reload()});
 
   $$("[data-item]",V).forEach(row=>row.onclick=async()=>{
     const name=row.dataset.item;
-    const det=V.querySelector(`[data-detail="${CSS.escape(name)}"]`);
+    const det=V.querySelector(`[data-detail="${CSS.escape(row.dataset.key||name)}"]`);
     if(!det)return;
     if(!det.hidden){det.hidden=true;return}
     $$("[data-detail]",V).forEach(d=>d.hidden=true);
@@ -3261,10 +3302,15 @@ async function pSalesReport(){
     const body=$("[data-detailbody]",det);
     const {data:d,error:e}=await db.rpc("product_sales",{p_product:name,p_from:SR.from,p_to:SR.to});
     if(e){body.textContent=e.message;return}
-    const days=(d.by_day||[]),ords=(d.orders||[]);
+    const days=(d.by_day||[]),ords=(d.orders||[]),cl=(d.colours||[]);
     body.innerHTML=`<div class="row" style="gap:18px;flex-wrap:wrap;margin-bottom:10px">
         <span><b>${d.pieces}</b> pieces</span><span><b>${d.orders_count}</b> orders</span>
         ${can("money")?`<span><b>${money(d.value||0)}</b></span>`:""}</div>
+      ${cl.length>1?`<table class="tbl" style="margin-bottom:12px"><thead><tr><th>Colour</th><th class="num">Pieces</th><th class="num">Orders</th>${can("money")?'<th class="num">Value</th>':""}</tr></thead>
+        <tbody>${cl.map((c,j)=>`<tr><td><b>${esc(c.colour)}</b>${j===0?' <span class="pilltag">best colour</span>':""}
+          ${sizeBits(c)?`<div class="muted" style="font-size:12px;margin-top:2px">${sizeBits(c)}</div>`:""}</td>
+          <td class="num"><b>${c.pieces}</b></td><td class="num">${c.orders_count}</td>
+          ${can("money")?`<td class="num">${money(c.value||0)}</td>`:""}</tr>`).join("")}</tbody></table>`:""}
       ${days.length?`<div style="margin-bottom:10px">${days.map(x=>
         `<div class="row between" style="padding:3px 0"><span>${new Date(x.day).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}</span>
          <span><b>${x.pieces}</b>${can("money")?` · ${money(x.value||0)}`:""}</span></div>`).join("")}</div>`:""}
