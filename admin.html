@@ -1480,6 +1480,13 @@ async function pOrder(num){
         <div class="sumrow tot"><span>Total</span><span>${money(oTotal(o))}</span></div>
         <div style="margin-top:10px"><button class="btn ghost sm" id="oReBundle">Apply today's bundle offers to this order</button>
           <p class="help" style="margin:6px 0 0">Runs the current offers over the pieces on this order and rewrites the saving. Use it when an offer changed after the sale.</p></div>
+        ${o.channel!=="store"?`<div class="sumrow" style="align-items:center"><span class="muted">Delivery company</span>
+          <span class="row" style="gap:8px;justify-content:flex-end">
+            <span id="oCourierState">${o.courier_status==="sent"?`Sent${o.courier_ref?" · "+esc(o.courier_ref):""}`
+              :o.courier_status==="queued"?"Sending…":o.courier_status==="failed"?"Failed":"Not sent"}</span>
+            ${can("orders_edit")?`<button class="btn ghost sm" id="oCourier">${o.courier_status==="sent"?"Send again":"Send to Wakilni"}</button>`:""}
+          </span></div>
+          ${o.courier_error?`<div class="sumrow"><span class="muted">Courier said</span><span style="color:var(--bad);font-size:12.5px">${esc(o.courier_error)}</span></div>`:""}`:""}
         <div class="sumrow"><span class="muted">Payment method</span><span>${esc(PTYPE[o.payment_type]||"Cash on delivery")}</span></div>
         ${o.cancel_reason?`<div class="sumrow"><span class="muted">${o.status==="returned"?"Return":"Cancel"} reason</span><span>${esc(o.cancel_reason)}</span></div>`:""}
         ${Number(o.refunded_amount)>0?`<div class="sumrow"><span class="muted">Refunded</span><span>−${money(o.refunded_amount)}</span></div>`:""}
@@ -1536,6 +1543,16 @@ async function pOrder(num){
     const {data,error}=await db.rpc("admin_edit_order_totals",{p:Object.assign({order_id:o.id},patch)});
     if(error){toast("Couldn't save: "+error.message,true);return}
     await loadOrders();toast(msg);pOrder(num);
+  };
+  if($("#oCourier"))$("#oCourier").onclick=async()=>{
+    const btn=$("#oCourier"),st=$("#oCourierState");
+    btn.disabled=true;st.textContent="Sending…";
+    const {error}=await db.rpc("send_order_to_courier",{p_order_id:o.id});
+    if(error){btn.disabled=false;st.textContent="Failed";toast(error.message,true);return}
+    toast("Handed to Wakilni");
+    // the website answers the courier in the background, so look again shortly
+    setTimeout(async()=>{await loadOrders();
+      if(location.hash.indexOf("/orders/")>0)pOrder(num)},4000);
   };
   $("#oFeeSave").onclick=()=>editTotals({delivery_fee:Math.max(0,parseFloat($("#oFee").value)||0)},"Delivery saved, total updated");
   $("#oDiscSave").onclick=()=>editTotals({discount_amount:Math.max(0,parseFloat($("#oDisc").value)||0),
@@ -3466,8 +3483,14 @@ async function pSettings(){
       <p class="help" style="margin:-4px 0 10px">Every new order is emailed to you, and the customer gets a confirmation email. Use this button to check it works. It sends a sample email and doesn't create an order.</p>
       <button class="btn ghost sm" id="sTestMail">Send a test email</button><span class="help" id="sTestMsg" style="display:inline;margin-left:8px"></span>
     </div>
-    <div class="card"><h2>Staff</h2>
-      <p class="help" style="margin:-4px 0 10px">People who can open this admin. They also need a login: in Supabase, Authentication, Users, Add user, with the same email.</p>
+    <div class="card"><h2>Delivery company</h2>
+      <p class="help" style="margin:-4px 0 10px">When this is on, every <b>website</b> order is handed to Wakilni the moment it is placed,
+        so a driver is sent without you calling them. Counter sales are never sent. You can always send one by hand from the order itself.</p>
+      <label class="toggle"><input type="checkbox" id="sCourier" ${SETTINGS.courier_auto_send==="true"?"checked":""}> Send website orders automatically</label>
+      <p class="help" id="sCourierMsg" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card"><h2>Owners</h2>
+      <p class="help" style="margin:-4px 0 10px">Full access to everything. For counter staff with limited access, use <a href="#/staff">Staff &amp; permissions</a> instead.</p>
       ${(admins||[]).map(a=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(a.email)}${a.email.toLowerCase()===ME.toLowerCase()?' <span class="muted">(you)</span>':""}</span>${a.email.toLowerCase()===ME.toLowerCase()?"":`<button class="btn danger sm" data-rmadmin="${esc(a.email)}">Remove</button>`}</div>`).join("")}
       <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input type="email" id="sNewAdmin" placeholder="email@example.com"><button class="btn ghost sm" id="sAddAdmin">Add</button></div>
     </div>
@@ -3496,6 +3519,18 @@ async function pSettings(){
   loadEv();
   $("#evRun").onclick=async()=>{const b=$("#evRun");b.disabled=true;try{const {data}=await db.auth.getSession();const r=await fetch("/api/conversions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+(data.session&&data.session.access_token)},body:"{}"});
     const j=await r.json().catch(()=>({}));toast(r.ok?`Done: ${j.sent||0} sent, ${j.failed||0} failed, ${j.skipped||0} skipped`:"Error: "+(j.error||r.status),!r.ok)}catch(e){toast(e.message,true)}b.disabled=false;loadEv()};
+  $("#sCourier").onchange=async e=>{
+    const on=e.target.checked,msg=$("#sCourierMsg");
+    const {data,error}=await db.from("settings").upsert([{key:"courier_auto_send",value:on?"true":"false"}],
+      {onConflict:"key"}).select("key");
+    // a write that matches no row comes back without an error, so check for rows
+    if(error){msg.style.color="var(--bad)";msg.textContent="Couldn't save: "+error.message;e.target.checked=!on;return}
+    if(!data||!data.length){msg.style.color="var(--bad)";msg.textContent="Not saved — your sign-in may have expired. Reload and sign in again.";e.target.checked=!on;return}
+    SETTINGS.courier_auto_send=on?"true":"false";
+    msg.style.color="";
+    msg.textContent=on?"On — website orders go to Wakilni as they come in."
+                      :"Off — nothing is sent. You can still send each order by hand.";
+  };
   $("#sTestMail").onclick=async()=>{const b=$("#sTestMail");b.disabled=true;$("#sTestMsg").textContent="Sending…";const r=await callNotify({action:"test"});b.disabled=false;
     $("#sTestMsg").textContent=r.ok?"Sent. Check your inbox (and spam folder).":"Failed: "+(r.error||"unknown error");$("#sTestMsg").style.color=r.ok?"":"var(--bad)"};
   $("#sPassBtn").onclick=async()=>{const p=$("#sPass").value;if(p.length<8)return toast("Use at least 8 characters",true);const {error}=await db.auth.updateUser({password:p});if(error)return toast(error.message,true);$("#sPass").value="";toast("Password changed")};

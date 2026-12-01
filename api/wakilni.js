@@ -1,0 +1,240 @@
+// ACE — hands a website order to Wakilni so a driver is sent without anyone phoning them.
+// Called by the database right after an order is saved, and by the admin through the
+// database when Marc sends one by hand. All secrets come from Vercel environment
+// variables; none of this runs in the browser.
+//
+// Deliberate rules:
+//  * Counter sales are never sent. The customer already walked out with the bag.
+//  * Nothing is sent unless WAKILNI_ENABLED is "true", so adding the key alone
+//    cannot put a driver on the road before Marc says go.
+//  * The base URL defaults to Wakilni's TEST host. Going live is a conscious change.
+const crypto = require("crypto");
+
+const env = (k) => (process.env[k] || "").trim();
+const BASE = (env("WAKILNI_BASE") || "https://api-dev.wakilni.com").replace(/\/+$/, "");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Their own codes, from the integration docs.
+const CURRENCY_USD = 1;
+const COLLECT_ON_DELIVERY = 52;
+const COLLECT_ALREADY_PAID = 54;
+const PACKAGE_SMALL_BOX = 59;
+
+function log(level, msg, extra) {
+  // order numbers and error text only — never a customer's name, phone or address
+  console[level](`[wakilni] ${msg}` + (extra ? " " + JSON.stringify(extra) : ""));
+}
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || ""));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function sbHeaders(extra) {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const h = { apikey: key, "Content-Type": "application/json", ...extra };
+  if (key.startsWith("eyJ")) h.Authorization = `Bearer ${key}`;
+  return h;
+}
+async function sb(path, opts = {}) {
+  const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, { ...opts, headers: sbHeaders(opts.headers) });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`Supabase ${r.status}: ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : null;
+}
+
+// ---- Wakilni ---------------------------------------------------------------
+
+// Their docs show the token call as GET carrying a body, which many HTTP stacks
+// refuse to send. Try it as written, then fall back to POST.
+async function token() {
+  const body = JSON.stringify({ key: env("WAKILNI_KEY"), secret: env("WAKILNI_SECRET") });
+  const url = `${BASE}/api/v2/third_party/auth_token`;
+  for (const method of ["GET", "POST"]) {
+    try {
+      const r = await fetch(url, { method, body, headers: { "Content-Type": "application/json", Accept: "application/json" } });
+      const text = await r.text();
+      if (!r.ok) { log("warn", "token attempt failed", { method, status: r.status }); continue; }
+      const j = text ? JSON.parse(text) : {};
+      if (j && j.token) return j.token;
+    } catch (e) {
+      log("warn", "token attempt threw", { method, error: String(e.message || e).slice(0, 120) });
+    }
+  }
+  throw new Error("Wakilni would not issue a token. Check WAKILNI_KEY and WAKILNI_SECRET.");
+}
+
+async function call(tok, path, opts = {}) {
+  const r = await fetch(`${BASE}${path}`, {
+    ...opts,
+    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json", Accept: "application/json", ...(opts.headers || {}) },
+  });
+  const text = await r.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* their errors are not always JSON */ }
+  if (!r.ok) throw new Error(`Wakilni ${path} ${r.status}: ${String(text).slice(0, 300)}`);
+  return json;
+}
+
+// Their area names are a fixed list; ours are whatever the customer typed. Match on
+// the closest name we can and fall back to the raw city, which they accept as text.
+async function areaName(tok, city) {
+  const want = String(city || "").trim();
+  if (!want) return "";
+  try {
+    const list = await call(tok, "/api/v2/areas", { method: "GET" });
+    const rows = Array.isArray(list) ? list : (list && (list.data || list.areas)) || [];
+    const names = rows.map((a) => (typeof a === "string" ? a : a && (a.name || a.area || a.title))).filter(Boolean);
+    const lower = want.toLowerCase();
+    const exact = names.find((n) => String(n).toLowerCase() === lower);
+    if (exact) return exact;
+    const near = names.find((n) => String(n).toLowerCase().includes(lower) || lower.includes(String(n).toLowerCase()));
+    if (near) return near;
+  } catch (e) {
+    log("warn", "could not read areas, sending the city as written", { error: String(e.message || e).slice(0, 120) });
+  }
+  return want;
+}
+
+// A map link often carries the exact point the customer dropped. Pull it out if so.
+function coordsFrom(mapLink) {
+  const m = String(mapLink || "").match(/(-?\d{1,2}\.\d{3,})[,/\s]+(-?\d{1,3}\.\d{3,})/);
+  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
+}
+
+function packagesFor(order) {
+  const items = Array.isArray(order.items) ? order.items : [];
+  return items.map((i) => ({
+    quantity: Number(i.qty) || 1,
+    type_id: PACKAGE_SMALL_BOX,
+    name: [i.name, i.color, i.size].filter(Boolean).join(" · ").slice(0, 120),
+    sku: String(i.sku || "").slice(0, 60),
+  }));
+}
+
+async function dispatchOrder(order) {
+  const tok = await token();
+  const area = await areaName(tok, order.city);
+  const pt = coordsFrom(order.map_link);
+
+  const bulk = await call(tok, "/api/v2/clients/start_bulk", {
+    method: "POST",
+    body: JSON.stringify({
+      location_id: env("WAKILNI_PICKUP_LOCATION_ID") || "ace-store",
+      longitude: Number(env("WAKILNI_PICKUP_LNG")) || undefined,
+      latitude: Number(env("WAKILNI_PICKUP_LAT")) || undefined,
+      floor: Number(env("WAKILNI_PICKUP_FLOOR")) || 0,
+      area: env("WAKILNI_PICKUP_AREA") || "Dbayeh",
+    }),
+  });
+  const bulkId = bulk && (bulk.bulk_id || bulk.id || (bulk.data && (bulk.data.bulk_id || bulk.data.id)));
+  if (!bulkId) throw new Error("Wakilni did not return a bulk id: " + JSON.stringify(bulk).slice(0, 200));
+
+  const unpaid = String(order.payment_status || "unpaid") !== "paid";
+  const delivery = await call(tok, `/api/v2/clients/add_delivery/${bulkId}`, {
+    method: "POST",
+    body: JSON.stringify({
+      get_order_details: true,
+      // their only required field, and it is OUR reference for the address, not theirs
+      receiver_location_id: `ace-order-${order.order_number}`,
+      receiver_first_name: order.first_name || "",
+      receiver_last_name: order.last_name || "",
+      receiver_phone_number: order.phone || "",
+      receiver_email: order.email || "",
+      receiver_area: area,
+      receiver_building: [order.address1, order.address2].filter(Boolean).join(", ").slice(0, 200),
+      receiver_floor: 0,
+      receiver_directions: [order.notes, order.map_link].filter(Boolean).join(" — ").slice(0, 400),
+      receiver_longitude: pt ? pt.lng : undefined,
+      receiver_latitude: pt ? pt.lat : undefined,
+      currency: CURRENCY_USD,
+      cash_collection_type_id: unpaid ? COLLECT_ON_DELIVERY : COLLECT_ALREADY_PAID,
+      collection_amount: unpaid ? Number(order.total || 0) : 0,
+      note: `ACE order #${order.order_number}`,
+      packages: packagesFor(order),
+    }),
+  });
+
+  await call(tok, `/api/v2/clients/end_bulk/${bulkId}`, { method: "POST", body: "{}" });
+
+  const d = (delivery && (delivery.data || delivery)) || {};
+  return {
+    bulk_id: String(bulkId),
+    tracking_id: String(d.tracking_id || d.trackingId || d.tracking || ""),
+    wakilni_order_id: String(d.order_id || d.id || ""),
+  };
+}
+
+async function readBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") { try { return JSON.parse(req.body); } catch { return {}; } }
+  return await new Promise((resolve) => {
+    let raw = ""; req.on("data", (c) => { raw += c; if (raw.length > 1e6) req.destroy(); });
+    req.on("end", () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); } });
+    req.on("error", () => resolve({}));
+  });
+}
+
+module.exports = async function handler(req, res) {
+  const send = (code, obj) => {
+    res.statusCode = code; res.setHeader("Content-Type", "application/json");
+    res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(obj));
+  };
+  if (req.method !== "POST") return send(405, { error: "Method not allowed" });
+
+  const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "ORDER_WEBHOOK_SECRET"].filter((k) => !env(k));
+  if (missing.length) return send(500, { error: "Server not configured: missing " + missing.join(", ") });
+
+  // The database is the only caller, and it proves itself with the shared secret.
+  if (!safeEqual(req.headers["x-ace-webhook-secret"], env("ORDER_WEBHOOK_SECRET"))) {
+    log("warn", "rejected a call with the wrong secret");
+    return send(401, { error: "Unauthorized" });
+  }
+
+  const body = await readBody(req);
+  const id = String(body.order_id || "");
+  if (!UUID.test(id)) return send(400, { error: "Invalid order id" });
+
+  try {
+    const rows = await sb(`orders?select=id,order_number,channel,status,payment_status,total,first_name,last_name,phone,email,address1,address2,city,map_link,notes,items,courier_status&id=eq.${id}`);
+    const order = rows && rows[0];
+    if (!order) return send(404, { error: "Order not found" });
+
+    if (order.channel === "store") {
+      log("info", "counter sale, nothing to deliver", { order: order.order_number });
+      return send(200, { ok: true, skipped: "counter sale" });
+    }
+    if (order.courier_status === "sent") {
+      return send(200, { ok: true, skipped: "already sent", order: order.order_number });
+    }
+    if (!env("WAKILNI_KEY") || !env("WAKILNI_SECRET")) {
+      return send(200, { ok: false, skipped: "no credentials yet" });
+    }
+    if (env("WAKILNI_ENABLED") !== "true") {
+      log("info", "switched off, not sending", { order: order.order_number });
+      return send(200, { ok: false, skipped: "WAKILNI_ENABLED is not true" });
+    }
+
+    const out = await dispatchOrder(order);
+    await sb(`orders?id=eq.${id}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        courier_status: "sent", courier_sent_at: new Date().toISOString(),
+        courier_ref: out.tracking_id || out.wakilni_order_id || out.bulk_id,
+        courier_error: null, courier_payload: out,
+      }),
+    });
+    log("info", "sent to Wakilni", { order: order.order_number, ref: out.tracking_id || out.bulk_id, live: BASE });
+    return send(200, { ok: true, ...out });
+  } catch (e) {
+    const msg = String(e.message || e).slice(0, 400);
+    log("error", "dispatch failed", { error: msg });
+    try {
+      await sb(`orders?id=eq.${id}`, {
+        method: "PATCH", headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ courier_status: "failed", courier_error: msg }),
+      });
+    } catch { /* the order itself is safe either way */ }
+    // 200 so the database's webhook is not retried into a loop; the order carries the error
+    return send(200, { ok: false, error: msg });
+  }
+};
