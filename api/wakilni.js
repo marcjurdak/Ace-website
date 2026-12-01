@@ -11,7 +11,25 @@
 const crypto = require("crypto");
 
 const env = (k) => (process.env[k] || "").trim();
-const BASE = (env("WAKILNI_BASE") || "https://api-dev.wakilni.com").replace(/\/+$/, "");
+// Environment variable names are case-sensitive, which is a trap when someone types
+// them into a dashboard by hand. For our own WAKILNI_* names, accept any casing and
+// report which spelling was actually found, so it stays visible rather than magic.
+function envAnyCase(name) {
+  const exact = env(name);
+  if (exact) return exact;
+  const hit = Object.keys(process.env).find((k) => k.toLowerCase() === name.toLowerCase());
+  return hit ? String(process.env[hit] || "").trim() : "";
+}
+function nameUsed(name) {
+  if (env(name)) return name;
+  return Object.keys(process.env).find((k) => k.toLowerCase() === name.toLowerCase() && String(process.env[k] || "").trim()) || null;
+}
+const wk = {
+  key: () => envAnyCase("WAKILNI_KEY"),
+  secret: () => envAnyCase("WAKILNI_SECRET"),
+  enabled: () => envAnyCase("WAKILNI_ENABLED") === "true",
+};
+const BASE = (envAnyCase("WAKILNI_BASE") || "https://api-dev.wakilni.com").replace(/\/+$/, "");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Their own codes, from the integration docs.
@@ -46,7 +64,7 @@ async function sb(path, opts = {}) {
 // Their docs show the token call as GET carrying a body, which many HTTP stacks
 // refuse to send. Try it as written, then fall back to POST.
 async function token() {
-  const body = JSON.stringify({ key: env("WAKILNI_KEY"), secret: env("WAKILNI_SECRET") });
+  const body = JSON.stringify({ key: wk.key(), secret: wk.secret() });
   const url = `${BASE}/api/v2/third_party/auth_token`;
   for (const method of ["GET", "POST"]) {
     try {
@@ -118,11 +136,11 @@ async function dispatchOrder(order) {
   const bulk = await call(tok, "/api/v2/clients/start_bulk", {
     method: "POST",
     body: JSON.stringify({
-      location_id: env("WAKILNI_PICKUP_LOCATION_ID") || "ace-store",
-      longitude: Number(env("WAKILNI_PICKUP_LNG")) || undefined,
-      latitude: Number(env("WAKILNI_PICKUP_LAT")) || undefined,
-      floor: Number(env("WAKILNI_PICKUP_FLOOR")) || 0,
-      area: env("WAKILNI_PICKUP_AREA") || "Dbayeh",
+      location_id: envAnyCase("WAKILNI_PICKUP_LOCATION_ID") || "ace-store",
+      longitude: Number(envAnyCase("WAKILNI_PICKUP_LNG")) || undefined,
+      latitude: Number(envAnyCase("WAKILNI_PICKUP_LAT")) || undefined,
+      floor: Number(envAnyCase("WAKILNI_PICKUP_FLOOR")) || 0,
+      area: envAnyCase("WAKILNI_PICKUP_AREA") || "Dbayeh",
     }),
   });
   const bulkId = bulk && (bulk.bulk_id || bulk.id || (bulk.data && (bulk.data.bulk_id || bulk.data.id)));
@@ -193,7 +211,7 @@ module.exports = async function handler(req, res) {
 
   // A check that the key works, touching no order and dispatching nobody.
   if (body.action === "ping") {
-    const have = { key: !!env("WAKILNI_KEY"), secret: !!env("WAKILNI_SECRET") };
+    const have = { key: !!wk.key(), secret: !!wk.secret() };
     // Names only, never values: enough to spot a typo or the wrong environment.
     const seen = Object.keys(process.env).filter((k) => /wakilni/i.test(k)).sort();
     const where = { vercel_env: env("VERCEL_ENV") || "(none)", deployed: env("VERCEL_GIT_COMMIT_SHA").slice(0, 7) || "(none)" };
@@ -206,7 +224,8 @@ module.exports = async function handler(req, res) {
     try {
       const tok = await token();
       return send(200, { ok: true, base: BASE, have, token_length: String(tok).length,
-        auto_send: env("WAKILNI_ENABLED") === "true",
+        auto_send: wk.enabled(),
+        using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
         note: "Wakilni accepted the key and issued a token." });
     } catch (e) {
       return send(200, { ok: false, base: BASE, have, error: String(e.message || e).slice(0, 300) });
@@ -228,10 +247,10 @@ module.exports = async function handler(req, res) {
     if (order.courier_status === "sent") {
       return send(200, { ok: true, skipped: "already sent", order: order.order_number });
     }
-    if (!env("WAKILNI_KEY") || !env("WAKILNI_SECRET")) {
+    if (!wk.key() || !wk.secret()) {
       return send(200, { ok: false, skipped: "no credentials yet" });
     }
-    if (env("WAKILNI_ENABLED") !== "true") {
+    if (!wk.enabled()) {
       log("info", "switched off, not sending", { order: order.order_number });
       return send(200, { ok: false, skipped: "WAKILNI_ENABLED is not true" });
     }
