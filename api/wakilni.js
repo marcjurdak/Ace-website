@@ -61,23 +61,29 @@ async function sb(path, opts = {}) {
 
 // ---- Wakilni ---------------------------------------------------------------
 
-// Their docs show the token call as GET carrying a body, which many HTTP stacks
-// refuse to send. Try it as written, then fall back to POST.
+// Their docs show the token call as GET with the key and secret in a body, which is
+// not a thing a GET can do: fetch refuses to attach one, and they answer a POST with
+// "405: supported methods GET, HEAD". So the credentials travel another way on a GET.
+// The URL is never logged, because the query string version carries the secret.
 async function token(base) {
   const host = (base || BASE).replace(/\/+$/, "");
-  const body = JSON.stringify({ key: wk.key(), secret: wk.secret() });
-  const url = `${host}/api/v2/third_party/auth_token`;
+  const path = `${host}/api/v2/third_party/auth_token`;
+  const key = wk.key(), secret = wk.secret();
+  const ways = [
+    { how: "query", url: `${path}?key=${encodeURIComponent(key)}&secret=${encodeURIComponent(secret)}`, headers: {} },
+    { how: "headers", url: path, headers: { key, secret } },
+    { how: "basic", url: path, headers: { Authorization: "Basic " + Buffer.from(`${key}:${secret}`).toString("base64") } },
+  ];
   const tried = [];
-  for (const method of ["GET", "POST"]) {
+  for (const w of ways) {
     try {
-      const r = await fetch(url, { method, body, headers: { "Content-Type": "application/json", Accept: "application/json" } });
+      const r = await fetch(w.url, { method: "GET", headers: { Accept: "application/json", ...w.headers } });
       const text = await r.text();
       let j = null; try { j = text ? JSON.parse(text) : null; } catch { /* their replies are not always JSON */ }
-      if (r.ok && j && j.token) return { token: j.token, method, host };
-      // keep what they actually said, so a wrong host or a rejected key says so plainly
-      tried.push({ method, status: r.status, said: String(text).replace(/\s+/g, " ").slice(0, 200) });
+      if (r.ok && j && j.token) return { token: j.token, how: w.how, host };
+      tried.push({ how: w.how, status: r.status, said: String(text).replace(/\s+/g, " ").slice(0, 200) });
     } catch (e) {
-      tried.push({ method, error: String(e.message || e).slice(0, 160) });
+      tried.push({ how: w.how, error: String(e.message || e).slice(0, 160) });
     }
   }
   const err = new Error("Wakilni would not issue a token from " + host);
