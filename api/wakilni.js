@@ -190,6 +190,23 @@ module.exports = async function handler(req, res) {
   }
 
   const body = await readBody(req);
+
+  // A check that the key works, touching no order and dispatching nobody.
+  if (body.action === "ping") {
+    const have = { key: !!env("WAKILNI_KEY"), secret: !!env("WAKILNI_SECRET") };
+    if (!have.key || !have.secret) {
+      return send(200, { ok: false, base: BASE, have, reason: "The key or secret is not set in Vercel yet, or the site has not been redeployed since they were added." });
+    }
+    try {
+      const tok = await token();
+      return send(200, { ok: true, base: BASE, have, token_length: String(tok).length,
+        auto_send: env("WAKILNI_ENABLED") === "true",
+        note: "Wakilni accepted the key and issued a token." });
+    } catch (e) {
+      return send(200, { ok: false, base: BASE, have, error: String(e.message || e).slice(0, 300) });
+    }
+  }
+
   const id = String(body.order_id || "");
   if (!UUID.test(id)) return send(400, { error: "Invalid order id" });
 
