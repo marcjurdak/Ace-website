@@ -300,6 +300,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
 @keyframes sp{to{transform:rotate(360deg)}}
 /* ===== back-print upgrade: the editor fields and the preview player ===== */
 .up-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.up-grid.three{grid-template-columns:repeat(3,1fr);gap:8px}
 .up-slot{border:1.5px dashed var(--line);border-radius:6px;aspect-ratio:4/5;display:grid;place-items:center;
   text-align:center;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;padding:6px;position:relative;overflow:hidden;background:var(--surface2)}
 .up-slot input{display:none}
@@ -1549,7 +1550,7 @@ async function pOrders(){
   $("#oExport").onclick=()=>{
     const rows=[["Order","Date","Status","Payment","Payment method","Source","Medium","Campaign","Ad/content","Confirmed revenue","Delivered revenue","Refunded","Net revenue","Cancel/return reason","First name","Last name","Company","Phone","Email","Wants news","Country","Address","Apartment","City","Postal code","Map","Instructions","Items","Subtotal","Discount code","Discount","Delivery","Total","Private note"]];
     ORDERS.forEach(o=>rows.push([o.order_number,new Date(o.created_at).toISOString(),SL[o.status],PL[o.payment_status||"unpaid"],PTYPE[o.payment_type]||"",o.utm_source||((o.attribution||{}).last_touch||{}).source||"",o.utm_medium,o.utm_campaign,o.utm_content,o.confirmed_revenue,o.delivered_revenue,o.refunded_amount,o.net_revenue,o.cancel_reason,o.first_name,o.last_name,o.company,o.phone,o.email,o.news_opt_in?"yes":"no",o.country,o.address1,o.address2,o.city,o.postal_code,o.map_link,o.notes,
-      (o.items||[]).map(i=>`${i.qty} x ${i.name} (${i.color}, ${i.size})`).join("; "),o.subtotal,o.discount_code,o.discount_amount,o.delivery_fee,oTotal(o),o.admin_note]));
+      (o.items||[]).map(i=>`${i.qty} x ${i.name}${i.upgrade?" + back print":""} (${i.color}, ${i.size})`).join("; "),o.subtotal,o.discount_code,o.discount_amount,o.delivery_fee,oTotal(o),o.admin_note]));
     csv(rows,`ace-orders-${new Date().toISOString().slice(0,10)}.csv`);
   };
 }
@@ -1569,7 +1570,7 @@ async function pOrder(num){
   <div class="dgrid">
     <div>
       <div class="card"><h2>Items</h2>
-        ${items.map(i=>`<div class="item">${i.image?`<img src="${esc(i.image)}" alt="">`:"<span></span>"}<div><div><b>${esc(i.name)}</b></div><div class="v">${esc(i.color)} / ${esc(i.size)} · ${money(i.price)} × ${Number(i.qty)}</div></div><div><b>${money(Number(i.price)*Number(i.qty))}</b></div></div>`).join("")}
+        ${items.map(i=>`<div class="item">${i.image?`<img src="${esc(i.image)}" alt="">`:"<span></span>"}<div><div><b>${esc(i.name)}</b>${i.upgrade?` <span class="pilltag">${esc(i.upgrade_label||"Back print")}</span>`:""}</div><div class="v">${esc(i.color)} / ${esc(i.size)} · ${money(i.price)} × ${Number(i.qty)}</div></div><div><b>${money(Number(i.price)*Number(i.qty))}</b></div></div>`).join("")}
       </div>
       <div class="card"><h2>Payment</h2>
         <div class="sumrow"><span>Subtotal · ${items.reduce((a,i)=>a+Number(i.qty),0)} items</span><span>${money(o.subtotal)}</span></div>
@@ -1729,7 +1730,7 @@ function printSlip(o){
   w.document.write(`<!doctype html><title>Order #${o.order_number}</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#000}h1{font-size:22px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:18px}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd;font-size:14px}.r{text-align:right}.box{margin-top:18px;font-size:14px;line-height:1.5}</style>
   <img src="/logo-word-black.png" style="height:22px;margin-bottom:18px"><h1>Order #${o.order_number}</h1><div>${new Date(o.created_at).toLocaleString("en-GB")}</div>
   <div class="box"><b>Deliver to</b><br>${esc(o.first_name)} ${esc(o.last_name)}<br>${[o.address1,o.address2,o.city,o.postal_code,o.country].filter(Boolean).map(esc).join("<br>")}<br>${esc(o.phone)}${o.notes?`<br><i>${esc(o.notes)}</i>`:""}</div>
-  <table><tr><th>Item</th><th>Colour / size</th><th class="r">Qty</th><th class="r">Price</th></tr>${(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.color)} / ${esc(i.size)}</td><td class="r">${i.qty}</td><td class="r">${money(i.price*i.qty)}</td></tr>`).join("")}
+  <table><tr><th>Item</th><th>Colour / size</th><th class="r">Qty</th><th class="r">Price</th></tr>${(o.items||[]).map(i=>`<tr><td>${esc(i.name)}${i.upgrade?` — ${esc(i.upgrade_label||"BACK PRINT")}`:""}</td><td>${esc(i.color)} / ${esc(i.size)}</td><td class="r">${i.qty}</td><td class="r">${money(i.price*i.qty)}</td></tr>`).join("")}
   <tr><td colspan="3" class="r">Subtotal</td><td class="r">${money(o.subtotal)}</td></tr>${Number(o.discount_amount)>0?`<tr><td colspan="3" class="r">Discount</td><td class="r">−${money(o.discount_amount)}</td></tr>`:""}<tr><td colspan="3" class="r">Delivery</td><td class="r">${money(o.delivery_fee)}</td></tr><tr><td colspan="3" class="r"><b>Total</b></td><td class="r"><b>${money(oTotal(o))}</b></td></tr></table>
   <div class="box">Payment: ${PL[o.payment_status||"unpaid"]}</div><script>window.onload=()=>setTimeout(()=>print(),300)<\/script>`);
   w.document.close();
@@ -2072,7 +2073,15 @@ async function pProduct(id,presetCat,section){
           <label class="fld"><span>Extra charge ($)</span><input type="number" id="eUpPrice" min="0" step="0.5" inputmode="decimal" value="${esc(st.upgrade.price)}" placeholder="e.g. 12"></label>
           <label class="fld"><span>Short name</span><input type="text" id="eUpLabel" maxlength="30" value="${esc(st.upgrade.label)}" placeholder="Back print"></label>
           <label class="fld"><span>One line about it</span><input type="text" id="eUpNote" maxlength="140" value="${esc(st.upgrade.note)}" placeholder="Built for athletes across the shoulders"></label>
-          <p class="help">Each colour needs its own two photos and its own zoom, because the same product can be printed in a different place on a different colour. Set those under "Colours, photos and stock".</p>
+          <p class="help">Each colour needs its own photos and its own zoom, because the same product can be printed in a different place on a different colour. Set those under "Colours, photos and stock".</p>
+          <div id="eUpLive" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+            <div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap">
+              <div><b style="font-size:13.5px">Customers</b>
+                <div class="muted" style="font-size:12.5px" id="eUpLiveState"></div></div>
+              <button type="button" class="btn sm" id="eUpGo"></button>
+            </div>
+            <p class="help" id="eUpLiveHelp" style="margin:8px 0 0"></p>
+          </div>
         </div>
       </div>
       <div class="card"><h2>Organization</h2>
@@ -2098,6 +2107,7 @@ async function pProduct(id,presetCat,section){
   const sizes=()=>$("#eSizes").value.split(",").map(s=>s.trim()).filter(Boolean);
   const upToggle=()=>{const on=$("#eUpOn").checked;st.upgrade.on=on;
     $("#eUpBox").hidden=!on;$$("[data-upwrap]").forEach(el=>el.hidden=!on);mark()};
+  const upState=()=>{if(typeof upLive==="function")upLive()};
   const renderColors=()=>{
     const el=$("#eColors");
     el.innerHTML=st.colors.map((c,i)=>`<div class="colorbox" data-i="${i}">
@@ -2110,10 +2120,11 @@ async function pProduct(id,presetCat,section){
       <div data-upwrap style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" ${st.upgrade.on?"":"hidden"}>
         <span class="lbl">Upgrade photos for this colour</span>
         <p class="help" style="margin:-4px 0 0">The back as it is now, and the back with the print. Same distance and angle for both, or the turn won't line up.</p>
-        <div class="up-grid">
-          <label class="up-slot" data-upslot="before">${(c.upgrade&&c.upgrade.before)?`<img src="${esc(c.upgrade.before)}" alt=""><span class="tag">Before</span><button type="button" class="kill" data-upkill="before" aria-label="Remove">✕</button>`:`<span class="tag">Before</span>+ Plain back<input type="file" accept="image/*" data-upfile="before">`}</label>
-          <label class="up-slot" data-upslot="after">${(c.upgrade&&c.upgrade.after)?`<img src="${esc(c.upgrade.after)}" alt=""><span class="tag">After</span><button type="button" class="kill" data-upkill="after" aria-label="Remove">✕</button>`:`<span class="tag">After</span>+ Printed back<input type="file" accept="image/*" data-upfile="after">`}</label>
+        <div class="up-grid three">
+          ${[["front","Front","+ Front of it"],["before","Before","+ Plain back"],["after","After","+ Printed back"]].map(([k,tag,add])=>
+            `<label class="up-slot" data-upslot="${k}">${(c.upgrade&&c.upgrade[k])?`<img src="${esc(c.upgrade[k])}" alt=""><span class="tag">${tag}</span><button type="button" class="kill" data-upkill="${k}" aria-label="Remove">✕</button>`:`<span class="tag">${tag}</span>${add}<input type="file" accept="image/*" data-upfile="${k}">`}</label>`).join("")}
         </div>
+        <p class="help" style="margin:8px 0 0">The front is optional — without it the animation starts from this colour's main photo.</p>
         <span class="lbl" style="margin-top:12px">Where is the print on this colour?</span>
         <p class="help" style="margin:-4px 0 0">This is where the animation flies in, so it lands on the print.</p>
         <div class="up-zoom">
@@ -2153,16 +2164,17 @@ async function pProduct(id,presetCat,section){
       $$("[data-upfile]",box).forEach(inp=>inp.onchange=async()=>{
         const f=inp.files[0];if(!f)return;const which=inp.dataset.upfile;
         upMsg.style.color="";upMsg.textContent="Uploading…";
-        try{c.upgrade=c.upgrade||{zoom:"center"};c.upgrade[which]=await uploadImage(f,{max:1600});mark();renderColors()}
+        try{c.upgrade=c.upgrade||{zoom:"center"};c.upgrade[which]=await uploadImage(f,{max:1600});mark();renderColors();upState()}
         catch(e){upMsg.style.color="var(--bad)";upMsg.textContent="Upload failed: "+(e.message||e)}});
-      $$("[data-upkill]",box).forEach(b=>b.onclick=e=>{e.preventDefault();delete (c.upgrade||{})[b.dataset.upkill];mark();renderColors()});
+      $$("[data-upkill]",box).forEach(b=>b.onclick=e=>{e.preventDefault();delete (c.upgrade||{})[b.dataset.upkill];
+        if(c.upgrade&&!c.upgrade.before&&!c.upgrade.after)delete c.upgrade;mark();renderColors();upState()});
       $$("[data-upzoom]",box).forEach(b=>b.onclick=()=>{c.upgrade=c.upgrade||{};c.upgrade.zoom=b.dataset.upzoom;mark();
         $$("[data-upzoom]",box).forEach(x=>x.setAttribute("aria-pressed",x===b))});
       const upv=$("[data-uppreview]",box);if(upv)upv.onclick=()=>{
         const u=c.upgrade||{};
         if(!u.before||!u.after){upMsg.style.color="var(--bad)";upMsg.textContent="Add both photos first — the plain back and the printed one.";return}
         upMsg.textContent="";
-        upgradePreview({before:u.before,after:u.after,zoom:u.zoom||"center",
+        upgradePreview({front:u.front||(c.images||[])[0],before:u.before,after:u.after,zoom:u.zoom||"center",
           name:$("#eName").value.trim()||"This product",colour:c.name,
           label:$("#eUpLabel").value.trim()||"Back print",
           price:Number($("#eUpPrice").value)||0,base:Number($("#ePrice").value)||0})};
@@ -2176,7 +2188,30 @@ async function pProduct(id,presetCat,section){
   $("#eSale").oninput=()=>{$("#eSalePct").value="";mark();saleInfo()};
   $("#eSalePct").oninput=()=>{const pr=parseFloat($("#ePrice").value),pc=parseFloat($("#eSalePct").value);if(pr>0&&pc>0&&pc<100)$("#eSale").value=(Math.round(pr*(1-pc/100)*100)/100);mark();saleInfo()};
   $("#ePrice").addEventListener("input",saleInfo);saleInfo();
-  $("#eUpOn").onchange=upToggle;
+  // "ready" means this product could actually run the animation for a customer
+  const upReady=()=>st.colors.some(c=>c.upgrade&&c.upgrade.before&&c.upgrade.after);
+  const upLive=()=>{
+    const on=$("#eUpOn").checked,live=!!st.upgrade.live,ready=upReady();
+    const box=$("#eUpLive");if(!box)return;
+    box.hidden=!on;
+    $("#eUpLiveState").textContent=!ready?"Nothing to show yet"
+      :live?"Can see it and buy it":"Can't see it yet";
+    const b=$("#eUpGo");
+    b.textContent=live?"Hide it from customers":"Show it to customers now";
+    b.className="btn sm"+(live?" ghost":"");
+    b.disabled=!ready;
+    $("#eUpLiveHelp").textContent=!ready
+      ? "Add a plain back and a printed back to at least one colour first."
+      : live
+        ? "It's on the product page. Customers see the animation and can add the print to their bag."
+        : "Check the animation first. When you're happy, this puts it on the product page and customers can buy it.";
+  };
+  $("#eUpGo").onclick=()=>{
+    if(!upReady())return;
+    st.upgrade.live=!st.upgrade.live;mark();upLive();
+    toast(st.upgrade.live?"Customers will see it once you save":"Hidden from customers once you save")};
+  $("#eUpOn").onchange=()=>{upToggle();upLive()};
+  upLive();          // first paint, once everything above exists
   ["#eUpPrice","#eUpLabel","#eUpNote"].forEach(id=>{const el=$(id);if(el)el.oninput=()=>{
     st.upgrade.price=$("#eUpPrice").value;st.upgrade.label=$("#eUpLabel").value;st.upgrade.note=$("#eUpNote").value;mark()}});
   $("#eAddColor").onclick=()=>{st.colors.push({name:"",hex:"#ffffff",images:[],sold_out:false,stock:{}});mark();renderColors()};
@@ -2218,7 +2253,7 @@ async function pProduct(id,presetCat,section){
     if(!$("#eCat").value)return err("Create a category first (Products > Categories).");if(!sz.length)return err("Add at least one size.");
     const colors=st.colors.map(c=>{const stock={};sz.forEach(s=>{if(c.stock&&c.stock[s]!==undefined&&c.stock[s]!==null&&c.stock[s]!=="")stock[s]=Number(c.stock[s])});
       const u=c.upgrade||{};
-      const upg=(u.before&&u.after)?{before:u.before,after:u.after,zoom:UP_ZOOM[u.zoom]?u.zoom:"center"}:undefined;
+      const upg=(u.before&&u.after)?{front:u.front||undefined,before:u.before,after:u.after,zoom:UP_ZOOM[u.zoom]?u.zoom:"center"}:undefined;
       return {upgrade:upg,video:c.video||undefined,alts:(c.alts||[]).slice(0,(c.images||[]).length),name:(c.name||"").trim(),hex:/^#[0-9a-f]{6}$/i.test(c.hex||"")?c.hex:"#000000",images:(c.images||[]).filter(Boolean),sold_out:!!c.sold_out,stock}});
     if(!colors.length)return err("Add at least one colour.");
     if(colors.some(c=>!c.name))return err("Give every colour a name.");
@@ -2229,7 +2264,9 @@ async function pProduct(id,presetCat,section){
       preorder:sellMode()==="preorder",preorder_note:$("#ePreNote").value.trim()||null,
       fit:$("#eFit").value.trim()||null,material:$("#eMaterial").value.trim()||null,care:$("#eCare").value.trim()||null,
       benefits:$("#eBenefits").value.trim()||null,size_guide_id:$("#eGuide").value||null,name,price,sale_price:sale,category:$("#eCat").value,description:$("#eDesc").value.trim(),sizes:sz,colors,active:$("#eActive").checked,
-      upgrade:$("#eUpOn").checked?{on:true,price:Math.max(0,Number($("#eUpPrice").value)||0),label:$("#eUpLabel").value.trim()||"Back print",note:$("#eUpNote").value.trim()||""}:null};
+      upgrade:$("#eUpOn").checked?{on:true,live:!!st.upgrade.live&&colors.some(c=>c.upgrade),
+        price:Math.max(0,Number($("#eUpPrice").value)||0),label:$("#eUpLabel").value.trim()||"Back print",
+        note:$("#eUpNote").value.trim()||""}:null};
     $("#eSave").disabled=true;let res;
     if(isNew){row.position=PRODUCTS.reduce((m,x)=>Math.max(m,x.position||0),0)+1;res=await db.from("products").insert(row).select().single()}
     else res=await db.from("products").update(row).eq("id",p.id).select().single();
