@@ -298,6 +298,78 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
 .toast.bad{background:var(--bad);color:#fff}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+/* ===== back-print upgrade: the editor fields and the preview player ===== */
+.up-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.up-slot{border:1.5px dashed var(--line);border-radius:6px;aspect-ratio:4/5;display:grid;place-items:center;
+  text-align:center;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;padding:6px;position:relative;overflow:hidden;background:var(--surface2)}
+.up-slot input{display:none}
+.up-slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.up-slot .tag{position:absolute;left:6px;top:6px;z-index:2;background:var(--bg);border:1px solid var(--line);
+  border-radius:4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:3px 7px;font-weight:700}
+.up-slot .kill{position:absolute;right:6px;top:6px;z-index:2;width:26px;height:26px;border-radius:50%;
+  background:var(--bg);border:1px solid var(--line);font-size:13px;line-height:1;display:grid;place-items:center}
+.up-zoom{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.up-zoom button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:8px 4px;
+  font-size:12px;font-weight:600;display:grid;gap:5px;justify-items:center}
+.up-zoom button[aria-pressed="true"]{border-color:var(--fg);background:var(--fg);color:var(--bg)}
+.up-zoom i{display:block;width:26px;height:32px;border:1.4px solid currentColor;border-radius:3px;position:relative;opacity:.75}
+.up-zoom i::after{content:"";position:absolute;left:22%;right:22%;height:4px;background:currentColor;border-radius:1px}
+.up-zoom i.t::after{top:14%}.up-zoom i.c::after{top:46%}.up-zoom i.b::after{bottom:14%}
+
+/* the player */
+.up-stage{position:fixed;inset:0;z-index:120;display:none}
+.up-stage.on{display:block}
+.up-bg{position:absolute;inset:0;background:radial-gradient(140% 112% at 50% 36%,#1e1f23 0%,#141518 46%,#0a0a0c 100%)}
+/* once the photo's own backdrop is known, the room takes that colour */
+.up-stage.tinted .up-bg{background:radial-gradient(140% 112% at 50% 36%,
+  color-mix(in srgb,var(--upbg) 90%,#fff) 0%, var(--upbg) 44%,
+  color-mix(in srgb,var(--upbg) 86%,#000) 100%)}
+.up-stage.pale .up-cap{color:#111;background:color-mix(in srgb,var(--upbg) 88%,#fff)}
+.up-stage.tinted:not(.pale) .up-cap{background:color-mix(in srgb,var(--upbg) 88%,#000)}
+.up-stage.pale .up-cap .s{opacity:.55}
+.up-stage.pale .up-mark{border-color:rgba(0,0,0,.5)}
+.up-stage.pale .up-mark span{color:rgba(0,0,0,.6)}
+.up-stage.pale .up-dots i{background:rgba(0,0,0,.22)}
+.up-stage.pale .up-dots i.on{background:#111}
+.up-stage.pale .up-close{color:#111;border-color:rgba(0,0,0,.3)}
+.up-stage.pale .up-tools button{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.2);color:#111}
+.up-stage.pale .up-tools button[aria-pressed="true"]{background:#111;color:#fff}
+.up-stage.pale .up-floor{opacity:.5}
+.up-box{position:absolute;left:50%;top:50%;transform-style:preserve-3d;will-change:transform}
+.up-cam{position:absolute;inset:0;transform-style:preserve-3d}
+.up-side{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;
+  background:#111;box-shadow:0 0 0 1px rgba(0,0,0,.06)}
+.up-side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.up-side .after{opacity:0}
+.up-edge{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#2b2c30,#101114 60%,#232429);
+  box-shadow:inset 0 0 14px rgba(0,0,0,.6)}
+.up-edge.tb{left:0;right:0;top:auto;bottom:auto;background:linear-gradient(180deg,#2b2c30,#0e0f12 60%,#232429)}
+.up-sheen{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;opacity:.0;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 34%,rgba(255,255,255,.5) 50%,rgba(255,255,255,0) 66%);
+  background-size:300% 100%}
+.up-floor{position:absolute;left:50%;top:50%;width:62%;height:26px;border-radius:50%;transform-origin:50% 50%;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(0,0,0,.6),rgba(0,0,0,0) 72%);filter:blur(4px)}
+.up-mark{position:absolute;border:1.5px dashed rgba(255,255,255,.6);opacity:0;pointer-events:none;border-radius:2px}
+.up-mark span{position:absolute;left:50%;transform:translateX(-50%);top:100%;margin-top:8px;white-space:nowrap;
+  font-size:10px;letter-spacing:.22em;color:rgba(255,255,255,.72)}
+.up-bg.light ~ .up-box .up-mark{border-color:rgba(0,0,0,.5)}
+.up-cap{position:absolute;left:50%;bottom:max(74px,calc(env(safe-area-inset-bottom) + 62px));transform:translateX(-50%);
+  text-align:center;opacity:0;color:#fff;max-width:min(620px,86vw);
+  /* the garment fills the frame at the closest point, so the words get their own ground */
+  background:rgba(10,10,12,.82);padding:13px 22px}
+.up-cap .k{font-size:clamp(17px,3vw,26px);font-weight:800;letter-spacing:-.01em;line-height:1.14}
+.up-cap .s{font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.6;margin-top:7px}
+.up-dots{position:absolute;left:50%;top:max(18px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:7px}
+.up-dots i{width:26px;height:2px;background:rgba(255,255,255,.26);border-radius:2px;transition:background .3s}
+.up-dots i.on{background:#fff}
+.up-close{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));
+  background:transparent;border:1px solid rgba(255,255,255,.32);color:#fff;font-size:11px;letter-spacing:.16em;
+  text-transform:uppercase;padding:8px 13px;border-radius:999px}
+.up-tools{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:flex;gap:8px;z-index:3}
+.up-tools button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.26);color:#fff;font-size:11.5px;
+  letter-spacing:.1em;text-transform:uppercase;padding:9px 13px;border-radius:999px;backdrop-filter:blur(6px)}
+.up-tools button[aria-pressed="true"]{background:#fff;color:#111}
 </style>
 </head>
 <body>
@@ -1711,6 +1783,231 @@ async function pProducts(section){
   draw();
   $("#pQ").oninput=e=>{pF.q=e.target.value;draw()};$("#pCat").onchange=e=>{pF.cat=e.target.value;draw()};$("#pSt").onchange=e=>{pF.st=e.target.value;draw()};
 }
+/* =============== BACK-PRINT UPGRADE — the animation the website will run ===============
+   One player, driven frame by frame so the light can follow the garment as it
+   turns and the camera can hold a real 3/4 look at the print. Everything it
+   needs comes from the product: the plain photo, the printed photo, and which
+   third of the garment the print sits in. */
+const UP_ZOOM = { top:{ y:.20, label:"Top of the garment" },
+                  center:{ y:.50, label:"Middle of the garment" },
+                  bottom:{ y:.80, label:"Bottom of the garment" } };
+const upEase = {
+  out:   t => 1 - Math.pow(1 - t, 3),
+  inOut: t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2,
+  soft:  t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2,
+  lin:   t => t
+};
+const upLerp = (a, b, t) => a + (b - a) * t;
+
+/* The photos decide the room: a garment shot on a pale studio sweep gets a pale
+   stage, so the edge of the photograph disappears instead of floating in a box. */
+function upSampleBg(url, cb){
+  const im = new Image(); im.crossOrigin = "anonymous";
+  im.onload = () => {
+    try{
+      const c = document.createElement("canvas"); c.width = c.height = 32;
+      const g = c.getContext("2d"); g.drawImage(im, 0, 0, 32, 32);
+      const pts = [[2,2],[29,2],[2,29],[29,29]].map(([x,y]) => g.getImageData(x, y, 1, 1).data);
+      const avg = [0,1,2].map(i => Math.round(pts.reduce((a,q) => a + q[i], 0) / 4));
+      const sum = avg[0] + avg[1] + avg[2];
+      const spread = Math.max(...pts.map(q => Math.abs(q[0] + q[1] + q[2] - sum)));
+      cb(spread < 96 ? avg : null);        // four matching corners means a plain backdrop
+    }catch(e){ cb(null) }
+  };
+  im.onerror = () => cb(null);
+  im.src = url;
+}
+
+function upgradePreview(o){
+  // o: {before, after, zoom, name, colour, label, price, base}
+  const zoomAt = (UP_ZOOM[o.zoom] || UP_ZOOM.center).y;
+  const host = document.createElement("div");
+  host.className = "up-stage on";
+  host.innerHTML = `
+    <div class="up-bg${o.light ? " light" : ""}"></div>
+    <div class="up-floor"></div>
+    <div class="up-box"><div class="up-cam">
+      <div class="up-side front"><img src="${o.before}" alt=""><div class="up-sheen"></div></div>
+      <div class="up-side back"><img class="plain" src="${o.before}" alt=""><img class="after" src="${o.after}" alt="">
+        <div class="up-mark"><span>WHERE THE PRINT GOES</span></div><div class="up-sheen"></div></div>
+      <div class="up-edge l"></div><div class="up-edge r"></div>
+      <div class="up-edge tb t"></div><div class="up-edge tb b"></div>
+    </div></div>
+    <div class="up-dots"><i></i><i></i><i></i><i></i></div>
+    <button type="button" class="up-close">Close</button>
+    <div class="up-cap"><div class="k"></div><div class="s"></div></div>
+    <div class="up-tools">
+      <button type="button" data-act="replay">Replay</button>
+      <button type="button" data-act="slow" aria-pressed="false">Slow</button>
+      <button type="button" data-act="spin" aria-pressed="false">Turn it myself</button>
+    </div>`;
+  document.body.appendChild(host);
+
+  const q = s => host.querySelector(s);
+  upSampleBg(o.before, rgb => {
+    if (!rgb || !host.isConnected) return;
+    host.style.setProperty("--upbg", `rgb(${rgb.join(",")})`);
+    host.classList.add("tinted");
+    const lum = (rgb[0]*.299 + rgb[1]*.587 + rgb[2]*.114);
+    host.classList.toggle("pale", lum > 148);
+  });
+  const box = q(".up-box"), cam = q(".up-cam"), floor = q(".up-floor");
+  const faceF = q(".up-side.front"), faceB = q(".up-side.back");
+  const after = q(".up-side.back .after"), mark = q(".up-mark");
+  const sheens = [...host.querySelectorAll(".up-sheen")];
+  const dots = [...host.querySelectorAll(".up-dots i")];
+  const cap = q(".up-cap");
+
+  /* --- lay the box out: a real slab with thickness, sized to the screen --- */
+  let W, H, D = 18, fit, near;
+  function layout(){
+    const vw = innerWidth, vh = innerHeight;
+    const maxH = vh - 170, maxW = vw * (vw < 560 ? .92 : .62);
+    H = Math.min(maxH, maxW * 1.25); W = H * .8;                 // the photos are 4:5
+    D = Math.max(10, Math.round(W * .035));
+    box.style.width = W + "px"; box.style.height = H + "px";
+    box.style.marginLeft = (-W/2) + "px"; box.style.marginTop = (-H/2) + "px";
+    faceF.style.transform = `translateZ(${D/2}px)`;
+    faceB.style.transform = `rotateY(180deg) translateZ(${D/2}px)`;
+    const l = q(".up-edge.l"), r = q(".up-edge.r"), t = q(".up-edge.t"), b = q(".up-edge.b");
+    l.style.width = D + "px"; l.style.left = "0"; l.style.transform = `translateX(${-D/2}px) rotateY(-90deg)`;
+    r.style.width = D + "px"; r.style.left = "auto"; r.style.right = "0";
+    r.style.transform = `translateX(${D/2}px) rotateY(90deg)`;
+    t.style.height = D + "px"; t.style.top = "0"; t.style.transform = `translateY(${-D/2}px) rotateX(90deg)`;
+    b.style.height = D + "px"; b.style.bottom = "0"; b.style.transform = `translateY(${D/2}px) rotateX(-90deg)`;
+    floor.style.width = (W * .78) + "px";
+    floor.style.marginLeft = (-W * .39) + "px";
+    floor.style.marginTop = (H/2 - 6) + "px";
+    // how far in the camera may go: the print area is a third of the height
+    const printH = H * .26, printW = W * .62;
+    near = Math.min(3.2, Math.max(1.5, Math.min((vw*.80)/printW, (vh*.58)/printH)));
+    fit = 1;
+  }
+  layout();
+  addEventListener("resize", layout);
+
+  /* --- the timeline: every channel keyed at real times --- */
+  const K = [
+    { t:0,    yaw:0,   pitch:0,  s:.82, zoom:0, mark:0, step:0, ease:"out"  },
+    { t:620,  yaw:0,   pitch:-5, s:1,   zoom:0, mark:0, step:0, ease:"out",   cap:["The front","As it sells today"] },
+    { t:1180, yaw:0,   pitch:-2, s:1,   zoom:0, mark:0, step:0, ease:"soft" },
+    { t:2060, yaw:180, pitch:3,  s:1.04,zoom:0, mark:0, step:1, ease:"inOut", cap:["The back today","Nothing printed on it"] },
+    { t:2340, yaw:184, pitch:0,  s:1,   zoom:0, mark:1, step:1, ease:"soft" },
+    { t:3020, yaw:188, pitch:0,  s:1,   zoom:0, mark:1, step:1, ease:"soft" },
+    { t:3180, yaw:196, pitch:0,  s:1,   zoom:0, mark:0, step:1, ease:"soft" },
+    { t:4200, yaw:540, pitch:0,  s:1,   zoom:.15,mark:0, step:2, ease:"inOut", cap:[o.label || "The upgrade", (UP_ZOOM[o.zoom]||UP_ZOOM.center).label] },
+    { t:5000, yaw:540, pitch:0,  s:1,   zoom:1,  mark:0, step:2, ease:"out"  },
+    /* hold the print and turn it slowly in the light, the way a product film does */
+    { t:5900, yaw:531, pitch:-2, s:1,   zoom:1,  mark:0, step:2, ease:"inOut" },
+    { t:6900, yaw:549, pitch:2,  s:1,   zoom:1,  mark:0, step:3, ease:"inOut" },
+    { t:7500, yaw:540, pitch:0,  s:1,   zoom:1,  mark:0, step:3, ease:"inOut" },
+    { t:8300, yaw:540, pitch:0,  s:1,   zoom:0,  mark:0, step:3, ease:"out",   cap:[o.label || "The upgrade", o.price ? `+ $${o.price} on the ${o.base ? "$"+o.base+" " : ""}price` : "Shown on the product page"] },
+    { t:8900, yaw:540, pitch:0,  s:1,   zoom:0,  mark:0, step:3, ease:"lin"  }
+  ];
+  const END = K[K.length-1].t;
+
+  let pace = 1, t0 = 0, raf = 0, manual = false, held = 540, dragging = false, capAt = -1;
+  function frame(now){
+    if (manual) return;
+    if (!t0) t0 = now;
+    const t = Math.min(END, (now - t0) / pace);
+    let i = 0; while (i < K.length - 1 && K[i+1].t <= t) i++;
+    const a = K[i], b = K[Math.min(i+1, K.length-1)];
+    const span = Math.max(1, b.t - a.t);
+    const p = upEase[b.ease || "lin"](Math.min(1, Math.max(0, (t - a.t) / span)));
+    draw(upLerp(a.yaw,b.yaw,p), upLerp(a.pitch,b.pitch,p), upLerp(a.s,b.s,p),
+         upLerp(a.zoom,b.zoom,p), upLerp(a.mark,b.mark,p));
+    dots.forEach((d,k) => d.classList.toggle("on", k <= (p > .5 ? b.step : a.step)));
+    // captions land on their own keyframe and fade in
+    const kf = (p > .02 ? b : a);
+    const idx = K.indexOf(kf);
+    if (kf.cap && idx !== capAt){ capAt = idx; say(kf.cap[0], kf.cap[1]); }
+    if (t < END) raf = requestAnimationFrame(frame);
+    else { held = 540; done(); }
+  }
+
+  function draw(yaw, pitch, s, zoom, markOn){
+    const rad = yaw * Math.PI / 180;
+    const facing = Math.cos(rad);                       // 1 front, -1 back
+    // the camera: fitted, then pushed in on the print
+    const scale = upLerp(s, near, zoom);
+    const ty = upLerp(0, -(zoomAt - .5) * H * near, zoom);
+    box.style.transform = `translate3d(0,${ty}px,0) scale(${scale})`;
+    cam.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`;
+    // the print only exists on the far side of the second turn
+    after.style.opacity = yaw > 360 ? 1 : 0;
+    // light that tracks the turn, strongest as a face swings through the beam
+    const lx = 50 + 60 * Math.sin(rad);
+    const glow = Math.pow(Math.abs(Math.sin(rad * 1.0)), 1.5) * .9;
+    sheens.forEach(el => { el.style.backgroundPosition = lx + "% 0"; el.style.opacity = glow; });
+    // contact shadow narrows as the slab turns edge-on
+    const f = Math.abs(facing);
+    floor.style.transform = `translateZ(-2px) scaleX(${(.3 + .7*f).toFixed(3)}) scale(${scale.toFixed(3)})`;
+    floor.style.opacity = (.35 + .45*f) * (1 - zoom*.75);
+    mark.style.opacity = markOn;
+  }
+
+  function markArea(){
+    const h = .26, w = .62;
+    mark.style.left = ((1 - w)/2*100) + "%";
+    mark.style.width = (w*100) + "%";
+    mark.style.top = Math.max(0, (zoomAt - h/2)) * 100 + "%";
+    mark.style.height = (h*100) + "%";
+  }
+  markArea();
+
+  function say(k, s){
+    cap.querySelector(".k").textContent = k;
+    cap.querySelector(".s").textContent = s || "";
+    cap.animate([{ opacity:0, transform:"translateX(-50%) translateY(10px)" },
+                 { opacity:1, transform:"translateX(-50%) translateY(0)" }],
+                { duration:360, easing:"cubic-bezier(.22,1,.36,1)", fill:"forwards" });
+  }
+  function done(){ /* the last frame stays on screen */ }
+
+  function play(){
+    cancelAnimationFrame(raf); manual = false; t0 = 0; capAt = -1;
+    cap.style.opacity = 0;
+    raf = requestAnimationFrame(frame);
+  }
+  function close(){
+    cancelAnimationFrame(raf); removeEventListener("resize", layout);
+    host.remove(); document.documentElement.style.overflow = "";
+  }
+  document.documentElement.style.overflow = "hidden";
+
+  /* turn it by hand */
+  host.addEventListener("pointerdown", e => {
+    if (!manual) return;
+    dragging = true; host.setPointerCapture(e.pointerId);
+    host._x = e.clientX; host._r = held;
+  });
+  host.addEventListener("pointermove", e => {
+    if (!manual || !dragging) return;
+    held = host._r + (e.clientX - host._x) * .6;
+    draw(held, 0, 1, 0, 0);
+  });
+  host.addEventListener("pointerup", () => { dragging = false; });
+
+  q(".up-close").onclick = close;
+  host.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+    const act = b.dataset.act;
+    if (act === "replay"){ manual = false; host.querySelector('[data-act="spin"]').setAttribute("aria-pressed","false"); play(); }
+    if (act === "slow"){ pace = pace === 1 ? 2.4 : 1; b.setAttribute("aria-pressed", pace !== 1); }
+    if (act === "spin"){
+      manual = !manual; b.setAttribute("aria-pressed", manual);
+      if (manual){ cancelAnimationFrame(raf); draw(held, 0, 1, 0, 0); say("Turn it with your finger", "Drag left or right"); }
+      else play();
+    }
+  });
+  addEventListener("keydown", function esc(e){
+    if (e.key === "Escape"){ removeEventListener("keydown", esc); close(); }
+  });
+
+  play();
+  return { close };
+}
+
 async function pProduct(id,presetCat,section){
   section=section||"";
   await Promise.all([PRODUCTS.length?null:loadProducts(),loadCategories()]);
@@ -1726,7 +2023,8 @@ async function pProduct(id,presetCat,section){
   const st={active:p?p.active:true,name:p?p.name:"",price:p?p.price:"",category:p?p.category:(preset||(secCatList[0]||{}).slug||""),coming_soon:p?!!p.coming_soon:false,coming_soon_note:p?p.coming_soon_note||"":"",preorder:p?!!p.preorder:false,preorder_note:p?p.preorder_note||"":"",
     // One status of three, worked out from the two flags on the row.
     sell:p?(p.coming_soon?"soon":p.preorder?"preorder":"normal"):"normal",fit:p?p.fit||"":"",material:p?p.material||"":"",care:p?p.care||"":"",benefits:p?p.benefits||"":"",size_guide_id:p?p.size_guide_id||"":"",sale:p&&p.sale_price!=null?p.sale_price:"",description:p?p.description:"",sizes:p?(p.sizes||[]).join(", "):"S, M, L, XL, XXL",
-    colors:p?JSON.parse(JSON.stringify(p.colors||[])):[{name:"Black",hex:"#000000",images:[],sold_out:false,stock:{}}]};
+    colors:p?JSON.parse(JSON.stringify(p.colors||[])):[{name:"Black",hex:"#000000",images:[],sold_out:false,stock:{}}],
+    upgrade:Object.assign({on:false,price:"",label:"Back print",note:""},(p&&p.upgrade)||{})};
   let dirty=false;const mark=()=>{dirty=true};
   leaveGuard=()=>!dirty||confirm("You have unsaved changes. Leave without saving?");
   V.innerHTML=`<a class="back" href="${backTo}">← ${esc(backLbl)}</a>
@@ -1767,6 +2065,16 @@ async function pProduct(id,presetCat,section){
           <p class="help" id="eSaleInfo"></p>
           <p class="help">On sale, the product shows the old price crossed out and appears in the website's "Discounts" menu.</p>
         </div></div>
+      <div class="card"><h2>Back-print upgrade</h2>
+        <p class="help" style="margin:-6px 0 10px">Offer the same item with a print on the back. On the product page the garment turns around, shows the plain back, then turns again with the print on it.</p>
+        <label class="toggle"><input type="checkbox" id="eUpOn" ${st.upgrade.on?"checked":""}> Offer an upgrade on this product</label>
+        <div id="eUpBox" ${st.upgrade.on?"":"hidden"} style="margin-top:10px">
+          <label class="fld"><span>Extra charge ($)</span><input type="number" id="eUpPrice" min="0" step="0.5" inputmode="decimal" value="${esc(st.upgrade.price)}" placeholder="e.g. 12"></label>
+          <label class="fld"><span>Short name</span><input type="text" id="eUpLabel" maxlength="30" value="${esc(st.upgrade.label)}" placeholder="Back print"></label>
+          <label class="fld"><span>One line about it</span><input type="text" id="eUpNote" maxlength="140" value="${esc(st.upgrade.note)}" placeholder="Built for athletes across the shoulders"></label>
+          <p class="help">Each colour needs its own two photos and its own zoom, because the same product can be printed in a different place on a different colour. Set those under "Colours, photos and stock".</p>
+        </div>
+      </div>
       <div class="card"><h2>Organization</h2>
         <label class="fld"><span>Category</span><select id="eCat">${secCatList.map(c=>`<option value="${esc(c.slug)}" ${st.category===c.slug?"selected":""}>${esc(c.name)}</option>`).join("")}</select><small><a class="link" href="${secPath(section,"categories")}">Add or edit ${esc(section?secLabel(section):"")} categories</a></small></label>
         <label class="fld"><span>Sizes</span><input type="text" id="eSizes" value="${esc(st.sizes)}"><small>Separate with commas.</small></label>
@@ -1788,6 +2096,8 @@ async function pProduct(id,presetCat,section){
    </div>
    <div class="savebar"><div class="err" id="eErr"></div><a class="btn ghost" href="${backTo}">Cancel</a><button class="btn" id="eSave">Save</button></div>`;
   const sizes=()=>$("#eSizes").value.split(",").map(s=>s.trim()).filter(Boolean);
+  const upToggle=()=>{const on=$("#eUpOn").checked;st.upgrade.on=on;
+    $("#eUpBox").hidden=!on;$$("[data-upwrap]").forEach(el=>el.hidden=!on);mark()};
   const renderColors=()=>{
     const el=$("#eColors");
     el.innerHTML=st.colors.map((c,i)=>`<div class="colorbox" data-i="${i}">
@@ -1797,6 +2107,21 @@ async function pProduct(id,presetCat,section){
       </div>
       <div class="photos">${(c.images||[]).map((src,k)=>`<div class="ph"><img src="${esc(src)}" alt="">${k===0?'<span class="main">Main</span>':""}<div class="tools"><button type="button" data-l="${k}" ${k===0?"disabled":""} aria-label="Move left">←</button><button type="button" data-rm="${k}" aria-label="Remove photo">✕</button><button type="button" data-r="${k}" ${k===c.images.length-1?"disabled":""} aria-label="Move right">→</button></div></div>`).join("")}
         ${(c.images||[]).length<8?`<label class="addph"><input type="file" accept="image/*" multiple data-up>+ Add photo</label>`:""}</div>
+      <div data-upwrap style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)" ${st.upgrade.on?"":"hidden"}>
+        <span class="lbl">Upgrade photos for this colour</span>
+        <p class="help" style="margin:-4px 0 0">The back as it is now, and the back with the print. Same distance and angle for both, or the turn won't line up.</p>
+        <div class="up-grid">
+          <label class="up-slot" data-upslot="before">${(c.upgrade&&c.upgrade.before)?`<img src="${esc(c.upgrade.before)}" alt=""><span class="tag">Before</span><button type="button" class="kill" data-upkill="before" aria-label="Remove">✕</button>`:`<span class="tag">Before</span>+ Plain back<input type="file" accept="image/*" data-upfile="before">`}</label>
+          <label class="up-slot" data-upslot="after">${(c.upgrade&&c.upgrade.after)?`<img src="${esc(c.upgrade.after)}" alt=""><span class="tag">After</span><button type="button" class="kill" data-upkill="after" aria-label="Remove">✕</button>`:`<span class="tag">After</span>+ Printed back<input type="file" accept="image/*" data-upfile="after">`}</label>
+        </div>
+        <span class="lbl" style="margin-top:12px">Where is the print on this colour?</span>
+        <p class="help" style="margin:-4px 0 0">This is where the animation flies in, so it lands on the print.</p>
+        <div class="up-zoom">
+          ${[["top","Top","t"],["center","Middle","c"],["bottom","Bottom","b"]].map(([v,l,k])=>`<button type="button" data-upzoom="${v}" aria-pressed="${((c.upgrade&&c.upgrade.zoom)||"center")===v}"><i class="${k}"></i>${l}</button>`).join("")}
+        </div>
+        <div class="row" style="margin-top:10px"><button type="button" class="btn ghost sm" data-uppreview>Preview the animation</button></div>
+        <div class="help" data-upmsg></div>
+      </div>
       <div style="margin-top:10px"><span class="lbl">Video for this colour (optional)</span>
         <div class="row"><label class="btn ghost sm upl">Upload video<input type="file" accept="video/mp4,video/webm" data-cvid="${i}"></label>
           ${c.video?`<a class="btn ghost sm" href="${esc(c.video)}" target="_blank" rel="noopener">Preview</a><button type="button" class="btn ghost sm" data-cvrm="${i}">Remove</button>`:""}</div>
@@ -1824,6 +2149,23 @@ async function pProduct(id,presetCat,section){
       $$("[data-r]",box).forEach(b=>b.onclick=()=>{const k=+b.dataset.r;[c.images[k+1],c.images[k]]=[c.images[k],c.images[k+1]];mark();renderColors()});
       const up=$("[data-up]",box);if(up)up.onchange=async()=>{const lab=up.closest(".addph");lab.classList.add("uploading");lab.lastChild.textContent=" Uploading…";
         try{for(const f of [...up.files].slice(0,8-(c.images||[]).length)){c.images=c.images||[];c.images.push(await uploadImage(f,{max:1600}))}mark()}catch(e){toast("Upload failed: "+(e.message||e),true)}renderColors()};
+      const upMsg=$("[data-upmsg]",box);
+      $$("[data-upfile]",box).forEach(inp=>inp.onchange=async()=>{
+        const f=inp.files[0];if(!f)return;const which=inp.dataset.upfile;
+        upMsg.style.color="";upMsg.textContent="Uploading…";
+        try{c.upgrade=c.upgrade||{zoom:"center"};c.upgrade[which]=await uploadImage(f,{max:1600});mark();renderColors()}
+        catch(e){upMsg.style.color="var(--bad)";upMsg.textContent="Upload failed: "+(e.message||e)}});
+      $$("[data-upkill]",box).forEach(b=>b.onclick=e=>{e.preventDefault();delete (c.upgrade||{})[b.dataset.upkill];mark();renderColors()});
+      $$("[data-upzoom]",box).forEach(b=>b.onclick=()=>{c.upgrade=c.upgrade||{};c.upgrade.zoom=b.dataset.upzoom;mark();
+        $$("[data-upzoom]",box).forEach(x=>x.setAttribute("aria-pressed",x===b))});
+      const upv=$("[data-uppreview]",box);if(upv)upv.onclick=()=>{
+        const u=c.upgrade||{};
+        if(!u.before||!u.after){upMsg.style.color="var(--bad)";upMsg.textContent="Add both photos first — the plain back and the printed one.";return}
+        upMsg.textContent="";
+        upgradePreview({before:u.before,after:u.after,zoom:u.zoom||"center",
+          name:$("#eName").value.trim()||"This product",colour:c.name,
+          label:$("#eUpLabel").value.trim()||"Back print",
+          price:Number($("#eUpPrice").value)||0,base:Number($("#ePrice").value)||0})};
       const rmc=$("[data-rmc]",box);if(rmc)rmc.onclick=()=>{if(confirm(`Remove the colour "${c.name||"this colour"}"?`)){st.colors.splice(+box.dataset.i,1);mark();renderColors()}};
     });
   };
@@ -1834,6 +2176,9 @@ async function pProduct(id,presetCat,section){
   $("#eSale").oninput=()=>{$("#eSalePct").value="";mark();saleInfo()};
   $("#eSalePct").oninput=()=>{const pr=parseFloat($("#ePrice").value),pc=parseFloat($("#eSalePct").value);if(pr>0&&pc>0&&pc<100)$("#eSale").value=(Math.round(pr*(1-pc/100)*100)/100);mark();saleInfo()};
   $("#ePrice").addEventListener("input",saleInfo);saleInfo();
+  $("#eUpOn").onchange=upToggle;
+  ["#eUpPrice","#eUpLabel","#eUpNote"].forEach(id=>{const el=$(id);if(el)el.oninput=()=>{
+    st.upgrade.price=$("#eUpPrice").value;st.upgrade.label=$("#eUpLabel").value;st.upgrade.note=$("#eUpNote").value;mark()}});
   $("#eAddColor").onclick=()=>{st.colors.push({name:"",hex:"#ffffff",images:[],sold_out:false,stock:{}});mark();renderColors()};
   $$("[data-sz]").forEach(b=>b.onclick=()=>{$("#eSizes").value=b.dataset.sz;mark();renderColors()});
   $("#eSizes").onchange=()=>{mark();renderColors()};
@@ -1872,7 +2217,9 @@ async function pProduct(id,presetCat,section){
     let sale=null;if($("#eSaleOn").checked){sale=parseFloat($("#eSale").value);if(!(sale>=0))return err("Add a sale price, or untick \"Put this product on sale\".");if(sale>=price)return err("The sale price must be lower than the normal price.")}
     if(!$("#eCat").value)return err("Create a category first (Products > Categories).");if(!sz.length)return err("Add at least one size.");
     const colors=st.colors.map(c=>{const stock={};sz.forEach(s=>{if(c.stock&&c.stock[s]!==undefined&&c.stock[s]!==null&&c.stock[s]!=="")stock[s]=Number(c.stock[s])});
-      return {video:c.video||undefined,alts:(c.alts||[]).slice(0,(c.images||[]).length),name:(c.name||"").trim(),hex:/^#[0-9a-f]{6}$/i.test(c.hex||"")?c.hex:"#000000",images:(c.images||[]).filter(Boolean),sold_out:!!c.sold_out,stock}});
+      const u=c.upgrade||{};
+      const upg=(u.before&&u.after)?{before:u.before,after:u.after,zoom:UP_ZOOM[u.zoom]?u.zoom:"center"}:undefined;
+      return {upgrade:upg,video:c.video||undefined,alts:(c.alts||[]).slice(0,(c.images||[]).length),name:(c.name||"").trim(),hex:/^#[0-9a-f]{6}$/i.test(c.hex||"")?c.hex:"#000000",images:(c.images||[]).filter(Boolean),sold_out:!!c.sold_out,stock}});
     if(!colors.length)return err("Add at least one colour.");
     if(colors.some(c=>!c.name))return err("Give every colour a name.");
     if(new Set(colors.map(c=>c.name.toLowerCase())).size!==colors.length)return err("Two colours have the same name.");
@@ -1881,7 +2228,8 @@ async function pProduct(id,presetCat,section){
       coming_soon:sellMode()==="soon",coming_soon_note:$("#eSoonNote").value.trim()||null,
       preorder:sellMode()==="preorder",preorder_note:$("#ePreNote").value.trim()||null,
       fit:$("#eFit").value.trim()||null,material:$("#eMaterial").value.trim()||null,care:$("#eCare").value.trim()||null,
-      benefits:$("#eBenefits").value.trim()||null,size_guide_id:$("#eGuide").value||null,name,price,sale_price:sale,category:$("#eCat").value,description:$("#eDesc").value.trim(),sizes:sz,colors,active:$("#eActive").checked};
+      benefits:$("#eBenefits").value.trim()||null,size_guide_id:$("#eGuide").value||null,name,price,sale_price:sale,category:$("#eCat").value,description:$("#eDesc").value.trim(),sizes:sz,colors,active:$("#eActive").checked,
+      upgrade:$("#eUpOn").checked?{on:true,price:Math.max(0,Number($("#eUpPrice").value)||0),label:$("#eUpLabel").value.trim()||"Back print",note:$("#eUpNote").value.trim()||""}:null};
     $("#eSave").disabled=true;let res;
     if(isNew){row.position=PRODUCTS.reduce((m,x)=>Math.max(m,x.position||0),0)+1;res=await db.from("products").insert(row).select().single()}
     else res=await db.from("products").update(row).eq("id",p.id).select().single();
