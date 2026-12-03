@@ -300,7 +300,6 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
 @keyframes sp{to{transform:rotate(360deg)}}
 /* ===== back-print upgrade: the editor fields and the preview player ===== */
 .up-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.up-grid.three{grid-template-columns:repeat(3,1fr);gap:8px}
 .up-slot{border:1.5px dashed var(--line);border-radius:6px;aspect-ratio:4/5;display:grid;place-items:center;
   text-align:center;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;padding:6px;position:relative;overflow:hidden;background:var(--surface2)}
 .up-slot input{display:none}
@@ -318,6 +317,8 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
 .up-zoom i.t::after{top:14%}.up-zoom i.c::after{top:46%}.up-zoom i.b::after{bottom:14%}
 
 /* the player */
+.up3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.up-stage.up-turning .up3-canvas{cursor:grabbing}
 .up-stage{position:fixed;inset:0;z-index:120;display:none}
 .up-stage.on{display:block}
 .up-bg{position:absolute;inset:0;background:radial-gradient(140% 112% at 50% 36%,#1e1f23 0%,#141518 46%,#0a0a0c 100%)}
@@ -366,6 +367,15 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
 .up-close{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));
   background:transparent;border:1px solid rgba(255,255,255,.32);color:#fff;font-size:11px;letter-spacing:.16em;
   text-transform:uppercase;padding:8px 13px;border-radius:999px}
+.up-choose{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:min(540px,92vw);display:grid;grid-template-columns:1fr 1fr;gap:9px;z-index:4}
+.up-choose button{min-height:48px;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;border-radius:2px}
+.up-yes{background:#fff;color:#111;border:1px solid #fff}
+.up-no{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}
+.up-stage.pale .up-yes{background:#111;color:#fff;border-color:#111}
+.up-stage.pale .up-no{color:#111;border-color:rgba(0,0,0,.45)}
+.up-stage:has(.up-choose:not([hidden])) .up-tools{display:none}
+.up-stage:has(.up-choose:not([hidden])) .up-cap{bottom:max(130px,calc(env(safe-area-inset-bottom) + 118px))}
 .up-tools{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);
   display:flex;gap:8px;z-index:3}
 .up-tools button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.26);color:#fff;font-size:11.5px;
@@ -1784,6 +1794,582 @@ async function pProducts(section){
   draw();
   $("#pQ").oninput=e=>{pF.q=e.target.value;draw()};$("#pCat").onchange=e=>{pF.cat=e.target.value;draw()};$("#pSt").onchange=e=>{pF.st=e.target.value;draw()};
 }
+/* =============== THE GARMENT AS A 3D OBJECT ===============
+   Two photographs — the front and the back — become one solid you can turn in
+   your hand. The garment is cut out of its backdrop, its outline is traced and
+   then extruded, so it has a real silhouette, real thickness and real edges
+   that catch the light as it turns. The photographs stay the photographs: they
+   are mapped onto the front and the back, so what you see is the product, not
+   a drawing of it.
+
+   Everything here fails soft: no WebGL, a photo that won't cut out cleanly, a
+   library that doesn't load — the caller falls back to the flat version. */
+
+const G3D_SRC = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js";
+let g3dPromise = null;
+function g3dThree(){
+  if (window.THREE) return Promise.resolve(window.THREE);
+  if (g3dPromise) return g3dPromise;
+  g3dPromise = new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = G3D_SRC; s.async = true;
+    s.onload = () => window.THREE ? res(window.THREE) : rej(new Error("three missing"));
+    s.onerror = () => rej(new Error("three failed to load"));
+    document.head.appendChild(s);
+  });
+  return g3dPromise;
+}
+function g3dCanWebGL(){
+  try{
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  }catch(e){ return false }
+}
+
+/* ---------- cutting the garment out of its backdrop ---------- */
+function g3dLoadImage(src){
+  return new Promise((res, rej) => {
+    const im = new Image(); im.crossOrigin = "anonymous";
+    im.onload = () => res(im); im.onerror = () => rej(new Error("image " + src));
+    im.src = src;
+  });
+}
+
+/* A studio shot is a garment on a sweep, and a sweep is never one flat grey —
+   it falls off towards the top and the corners. So the backdrop is measured
+   line by line, from the margins of each row, and every pixel is judged against
+   the backdrop beside it rather than against one number for the whole picture.
+   Then: which side is the garment on, light or dark? The soft shadow under the
+   hem sits on the other side, so it drops out by itself. */
+function g3dMask(im, W, H){
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(im, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  const L = new Float32Array(W*H);
+  for (let i = 0; i < W*H; i++) L[i] = d[i*4]*.299 + d[i*4+1]*.587 + d[i*4+2]*.114;
+
+  const med = a => { a.sort((x,y) => x-y); return a[a.length >> 1] };
+  const margin = Math.max(3, Math.round(W * 0.07));
+  const bgRow = new Float32Array(H);
+  for (let y = 0; y < H; y++){
+    const edge = [];
+    for (let x = 0; x < margin; x++){ edge.push(L[y*W + x], L[y*W + W-1-x]) }
+    bgRow[y] = med(edge);
+  }
+  // smooth the estimate so one dark pixel in a margin cannot tilt a whole row
+  const bgS = new Float32Array(H);
+  for (let y = 0; y < H; y++){
+    let a = 0, k = 0;
+    for (let j = Math.max(0, y-6); j <= Math.min(H-1, y+6); j++){ a += bgRow[j]; k++ }
+    bgS[y] = a / k;
+  }
+
+  const diffs = [];
+  for (let y = (H*0.25)|0; y < (H*0.75)|0; y++)
+    for (let x = (W*0.35)|0; x < (W*0.65)|0; x++) diffs.push(L[y*W+x] - bgS[y]);
+  const mid = med(diffs);
+  if (Math.abs(mid) < 10) return null;             // garment and backdrop too alike to cut
+  const dark = mid < 0;
+  // a white garment on a pale sweep separates by very little, and one side of it
+  // is usually in shade, so the line is drawn close
+  const cut = Math.max(4, Math.abs(mid) * 0.2);
+
+  const m = new Uint8Array(W*H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const dv = L[y*W+x] - bgS[y];
+    m[y*W+x] = (dark ? dv < -cut : dv > cut) ? 1 : 0;
+  }
+
+  // close the gaps that folds and shading punch in the shape
+  const grow = (src, r) => {
+    const out = new Uint8Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+      let on = 0;
+      for (let dy = -r; dy <= r && !on; dy++) for (let dx = -r; dx <= r; dx++){
+        const nx = x+dx, ny = y+dy;
+        if (nx>=0 && ny>=0 && nx<W && ny<H && src[ny*W+nx]){ on = 1; break }
+      }
+      out[y*W+x] = on;
+    }
+    return out;
+  };
+  const shrink = (src, r) => {
+    const out = new Uint8Array(W*H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+      let all = 1;
+      for (let dy = -r; dy <= r && all; dy++) for (let dx = -r; dx <= r; dx++){
+        const nx = x+dx, ny = y+dy;
+        if (nx<0 || ny<0 || nx>=W || ny>=H || !src[ny*W+nx]){ all = 0; break }
+      }
+      out[y*W+x] = all;
+    }
+    return out;
+  };
+  let mm = shrink(grow(m, 2), 2);
+
+  // A top photographed flat is one solid run across any line through it, so fill
+  // each row between its outermost pixels. That restores a sleeve the lighting
+  // had hidden, without inventing anything outside the garment's own edges.
+  for (let y = 0; y < H; y++){
+    let a = -1, b = -1;
+    for (let x = 0; x < W; x++) if (mm[y*W+x]){ if (a < 0) a = x; b = x }
+    if (a >= 0 && b - a > W * 0.06) for (let x = a; x <= b; x++) mm[y*W+x] = 1;
+  }
+
+  // keep the biggest island only, then fill whatever is trapped inside it
+  const lab = new Int32Array(W*H).fill(-1);
+  let best = -1, bestN = 0, id = 0;
+  const stack = [];
+  for (let i = 0; i < W*H; i++){
+    if (!mm[i] || lab[i] >= 0) continue;
+    let n = 0; stack.length = 0; stack.push(i); lab[i] = id;
+    while (stack.length){
+      const p = stack.pop(); n++;
+      const x = p % W, y = (p / W) | 0;
+      if (x > 0   && mm[p-1] && lab[p-1] < 0){ lab[p-1] = id; stack.push(p-1) }
+      if (x < W-1 && mm[p+1] && lab[p+1] < 0){ lab[p+1] = id; stack.push(p+1) }
+      if (y > 0   && mm[p-W] && lab[p-W] < 0){ lab[p-W] = id; stack.push(p-W) }
+      if (y < H-1 && mm[p+W] && lab[p+W] < 0){ lab[p+W] = id; stack.push(p+W) }
+    }
+    if (n > bestN){ bestN = n; best = id }
+    id++;
+  }
+  if (bestN < W*H*0.04) return null;               // nothing garment-sized found
+  const keep = new Uint8Array(W*H);
+  for (let i = 0; i < W*H; i++) keep[i] = lab[i] === best ? 1 : 0;
+
+  const outside = new Uint8Array(W*H);
+  stack.length = 0;
+  for (let x = 0; x < W; x++){ stack.push(x); stack.push((H-1)*W + x) }
+  for (let y = 0; y < H; y++){ stack.push(y*W); stack.push(y*W + W-1) }
+  while (stack.length){
+    const p = stack.pop();
+    if (p < 0 || p >= W*H || outside[p] || keep[p]) continue;
+    outside[p] = 1;
+    const x = p % W, y = (p / W) | 0;
+    if (x > 0) stack.push(p-1);
+    if (x < W-1) stack.push(p+1);
+    if (y > 0) stack.push(p-W);
+    if (y < H-1) stack.push(p+W);
+  }
+  for (let i = 0; i < W*H; i++) if (!outside[i]) keep[i] = 1;
+  return keep;
+}
+
+
+/* Walk the edge of the mask once, clockwise, and keep the corners that matter. */
+function g3dTrace(mask, W, H){
+  let start = -1;
+  for (let i = 0; i < W*H && start < 0; i++) if (mask[i]) start = i;
+  if (start < 0) return null;
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : mask[y*W + x];
+  const dirs = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+  let cx = start % W, cy = (start / W) | 0, dir = 6;
+  const pts = []; const first = [cx, cy];
+  let guard = W*H*4;
+  do {
+    pts.push([cx, cy]);
+    let found = false;
+    for (let k = 0; k < 8; k++){
+      const nd = (dir + 6 + k) % 8;
+      const nx = cx + dirs[nd][0], ny = cy + dirs[nd][1];
+      if (at(nx, ny)){ cx = nx; cy = ny; dir = nd; found = true; break }
+    }
+    if (!found) break;
+  } while ((cx !== first[0] || cy !== first[1]) && --guard > 0);
+  if (pts.length < 24) return null;
+
+  // Ramer–Douglas–Peucker, so a few hundred pixels become a clean outline
+  const rdp = (p, eps) => {
+    if (p.length < 3) return p;
+    let idx = 0, dmax = 0;
+    const [ax, ay] = p[0], [bx, by] = p[p.length-1];
+    const Lw = Math.hypot(bx-ax, by-ay) || 1;
+    for (let i = 1; i < p.length - 1; i++){
+      const dd = Math.abs((bx-ax)*(ay-p[i][1]) - (ax-p[i][0])*(by-ay)) / Lw;
+      if (dd > dmax){ idx = i; dmax = dd }
+    }
+    if (dmax > eps){
+      const a = rdp(p.slice(0, idx+1), eps), b = rdp(p.slice(idx), eps);
+      return a.slice(0, -1).concat(b);
+    }
+    return [p[0], p[p.length-1]];
+  };
+  let out = rdp(pts, Math.max(1.0, W * 0.005));
+  if (out.length > 240) out = rdp(pts, W * 0.011);
+  if (out.length < 8) return null;
+  return out.map(([x, y]) => [x / W, y / H]);      // 0..1, y down the image
+}
+
+async function g3dOutline(src){
+  const im = await g3dLoadImage(src);
+  const W = 170, H = Math.max(40, Math.round(170 * im.naturalHeight / im.naturalWidth));
+  const mask = g3dMask(im, W, H);
+  if (!mask) return null;
+  const poly = g3dTrace(mask, W, H);
+  return poly ? { poly, aspect: im.naturalWidth / im.naturalHeight } : null;
+}
+
+/* The colour of the fabric itself, for the cut edge of the solid. */
+function g3dEdgeColour(im, mask, W, H){
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(im, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  const r = [], gg = [], b = [];
+  for (let i = 0; i < W*H; i++) if (mask[i]){ r.push(d[i*4]); gg.push(d[i*4+1]); b.push(d[i*4+2]) }
+  if (!r.length) return 0x2a2a2e;
+  const med = a => { a.sort((x,y)=>x-y); return a[a.length>>1] };
+  // a touch darker than the face: an edge never catches as much light
+  const k = v => Math.max(0, Math.min(255, Math.round(med(v) * 0.72)));
+  return (k(r) << 16) | (k(gg) << 8) | k(b);
+}
+
+/* Build the solid. A garment laid flat is not a slab: it is full in the middle
+   and tapers to nothing at its edge. So the outline is triangulated, the inside
+   is subdivided to give it something to work with, and every vertex is pushed
+   out by how far it sits from the nearest edge — front one way, back the other.
+   The two halves meet exactly on the silhouette, so there is no cut edge, just
+   a seam, which is what you see when you look at a flat-laid tee side on. */
+function g3dGeometry(THREE, poly, aspect, depth){
+  const pts = poly.map(([x, y]) => new THREE.Vector2((x - .5) * aspect, (.5 - y)));
+  let area = 0;
+  for (let i = 0; i < pts.length; i++){
+    const a = pts[i], b = pts[(i+1) % pts.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  if (area < 0) pts.reverse();
+
+  let tris = THREE.ShapeUtils.triangulateShape(pts, []).map(t => t.map(i => [pts[i].x, pts[i].y]));
+  // split each triangle four ways, twice, so the inside has vertices to lift
+  for (let pass = 0; pass < 2; pass++){
+    const out = [];
+    for (const [a, b, c] of tris){
+      const ab = [(a[0]+b[0])/2, (a[1]+b[1])/2];
+      const bc = [(b[0]+c[0])/2, (b[1]+c[1])/2];
+      const ca = [(c[0]+a[0])/2, (c[1]+a[1])/2];
+      out.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]);
+    }
+    tris = out;
+  }
+
+  // how far each point sits from the outline
+  const edgeDist = (px, py) => {
+    let best = Infinity;
+    for (let i = 0; i < pts.length; i++){
+      const a = pts[i], b = pts[(i+1) % pts.length];
+      const vx = b.x-a.x, vy = b.y-a.y, wx = px-a.x, wy = py-a.y;
+      const L2 = vx*vx + vy*vy || 1e-9;
+      const t = Math.max(0, Math.min(1, (wx*vx + wy*vy) / L2));
+      const dx = px - (a.x + t*vx), dy = py - (a.y + t*vy);
+      const d = dx*dx + dy*dy;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  };
+  const full = 0.085;                                  // full thickness this far in
+  const lift = (x, y) => {
+    const t = Math.min(1, edgeDist(x, y) / full);
+    return (depth / 2) * Math.sqrt(t);                 // round, not conical
+  };
+
+  const pos = [], uv = [], nor = [], groups = [];
+  const u = x => (x / aspect) + .5, v = y => y + .5;
+  // the slope of the swell at this point, so the shading is smooth across it
+  // rather than one flat tone per triangle
+  const h = 0.004;
+  const normalAt = (x, y, sign) => {
+    const dzdx = (lift(x+h, y) - lift(x-h, y)) / (2*h) * sign;
+    const dzdy = (lift(x, y+h) - lift(x, y-h)) / (2*h) * sign;
+    const len = Math.hypot(-dzdx, -dzdy, sign) || 1;
+    return [-dzdx/len, -dzdy/len, sign/len];
+  };
+  let start = 0;
+  for (const [a, b, c] of tris){                       // front
+    for (const [x, y] of [a, b, c]){
+      pos.push(x, y, lift(x,y)); uv.push(u(x), v(y)); nor.push(...normalAt(x, y, 1));
+    }
+  }
+  groups.push([start, pos.length/3 - start, 0]); start = pos.length/3;
+  for (const [a, b, c] of tris){                       // back, mirrored so its print reads right
+    for (const [x, y] of [c, b, a]){
+      pos.push(x, y, -lift(x,y)); uv.push(1 - u(x), v(y)); nor.push(...normalAt(x, y, -1));
+    }
+  }
+  groups.push([start, pos.length/3 - start, 1]);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  groups.forEach(([s, n, m]) => geo.addGroup(s, n, m));
+  return geo;
+}
+
+/* The silhouette comes from the front photo, so near the edges the back photo
+   can still be showing its own backdrop — which then wraps round the garment as
+   a pale rim. So the backdrop is painted out of every photo before it is used,
+   leaving fabric colour everywhere the shape might reach. */
+function g3dErode(m, W, H, r){
+  const out = new Uint8Array(W*H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    let all = 1;
+    for (let dy = -r; dy <= r && all; dy++) for (let dx = -r; dx <= r; dx++){
+      const nx = x+dx, ny = y+dy;
+      if (nx<0 || ny<0 || nx>=W || ny>=H || !m[ny*W+nx]){ all = 0; break }
+    }
+    out[y*W+x] = all;
+  }
+  return out;
+}
+function g3dCleanTexture(im, fabricHex){
+  const c = document.createElement("canvas");
+  c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(im, 0, 0);
+  const W = 170, H = Math.max(40, Math.round(170 * im.naturalHeight / im.naturalWidth));
+  let m = g3dMask(im, W, H);
+  if (!m) return c;
+  // eat a little way into the garment, so no sliver of the old backdrop is left
+  // clinging to its edge for the model to pick up
+  m = g3dErode(m, W, H, 2);
+  const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+  const r = (fabricHex >> 16) & 255, gg = (fabricHex >> 8) & 255, b = fabricHex & 255;
+  for (let y = 0; y < c.height; y++){
+    const my = Math.min(H-1, (y * H / c.height) | 0);
+    for (let x = 0; x < c.width; x++){
+      const mx = Math.min(W-1, (x * W / c.width) | 0);
+      if (m[my*W + mx]) continue;
+      const i = (y*c.width + x) * 4;
+      d[i] = r; d[i+1] = gg; d[i+2] = b;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+/* The whole thing: two photographs in, one object you can turn in your hand. */
+async function garment3D(o){
+  if (!g3dCanWebGL()) throw new Error("no webgl");
+  const THREE = await g3dThree();
+  const im = await g3dLoadImage(o.front);
+  const W = 170, H = Math.max(40, Math.round(170 * im.naturalHeight / im.naturalWidth));
+  const mask = g3dMask(im, W, H);
+  if (!mask) throw new Error("could not cut the garment out");
+  const poly = g3dTrace(mask, W, H);
+  if (!poly) throw new Error("could not trace the garment");
+  const aspect = im.naturalWidth / im.naturalHeight;
+
+  const fabric0 = g3dEdgeColour(im, mask, W, H);
+  const tex = async src => {
+    const i2 = src === o.front ? im : await g3dLoadImage(src);
+    const t = new THREE.CanvasTexture(g3dCleanTexture(i2, fabric0));
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+    return t;
+  };
+  const [tFront, tBack] = await Promise.all([tex(o.front), tex(o.back)]);
+  const tPrint = o.printed ? await tex(o.printed).catch(() => null) : null;
+
+  // double-sided: where the two halves meet the triangles can face away, and a
+  // garment you can see through is worse than one with a doubled edge
+  const fabric = (map) => new THREE.MeshStandardMaterial({ map, roughness: .94, metalness: 0,
+    side: THREE.DoubleSide });
+  const matFront = fabric(tFront), matBack = fabric(tBack);
+  const geo = g3dGeometry(THREE, poly, aspect, o.depth || .17);
+  const mesh = new THREE.Mesh(geo, [matFront, matBack]);
+
+  const scene = new THREE.Scene();
+  const pivot = new THREE.Group(); pivot.add(mesh); scene.add(pivot);
+  scene.add(new THREE.AmbientLight(0xffffff, 2.0));
+  const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(1.1, 1.3, 2.2); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.9); rim.position.set(-1.6, .5, -1.4); scene.add(rim);
+
+  const canvas = document.createElement("canvas");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const camera = new THREE.PerspectiveCamera(30, 1, .05, 50);
+
+  let fitZ = 2, nearZ = 1;
+  function size(w, h){
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    const vfov = camera.fov * Math.PI / 180;
+    const forHeight = (1.06 / 2) / Math.tan(vfov / 2);
+    const forWidth = (aspect * 1.06 / 2) / Math.tan(vfov / 2) / camera.aspect;
+    fitZ = Math.max(forHeight, forWidth);
+    nearZ = fitZ * (o.closeness || .34);
+    camera.updateProjectionMatrix();
+  }
+  const zoomAt = typeof o.zoomAt === "number" ? o.zoomAt : .5;
+  function frame(yaw, pitch, lift, zoom){
+    pivot.rotation.y = yaw * Math.PI / 180;
+    pivot.rotation.x = (pitch || 0) * Math.PI / 180;
+    const z = fitZ + (nearZ - fitZ) * zoom;
+    camera.position.set(0, 0, z / (lift || 1));
+    const look = (0.5 - zoomAt) * zoom;          // climb to the print as we move in
+    camera.position.y = look;
+    camera.lookAt(0, look, 0);
+    matBack.map = (tPrint && yaw > 360) ? tPrint : tBack;
+    matBack.needsUpdate = true;
+    renderer.render(scene, camera);
+  }
+  return {
+    canvas, frame, size,
+    dispose(){ geo.dispose(); [tFront, tBack, tPrint].forEach(t => t && t.dispose());
+               [matFront, matBack].forEach(m => m.dispose()); renderer.dispose() }
+  };
+}
+
+/* =============== THE FILM, IN 3D ===============
+   Same story as the flat version — front, plain back, printed back, close in on
+   the print — but the garment is the solid above, so the light moves across it
+   as it turns and you can stop and turn it yourself at any point. */
+const UP3_K = [
+  { t:0,    yaw:0,   pitch:0,  lift:.86, zoom:0, step:0 },
+  { t:640,  yaw:0,   pitch:-5, lift:1,   zoom:0, step:0, cap:["The front","As it sells today"] },
+  { t:1240, yaw:0,   pitch:-2, lift:1,   zoom:0, step:0 },
+  { t:2160, yaw:180, pitch:3,  lift:1,   zoom:0, step:1, cap:["The back today","Nothing printed on it"] },
+  { t:3060, yaw:186, pitch:0,  lift:1,   zoom:0, step:1 },
+  { t:4260, yaw:540, pitch:0,  lift:1,   zoom:.18, step:2 },
+  { t:5080, yaw:540, pitch:0,  lift:1,   zoom:1,  step:2 },
+  { t:6000, yaw:528, pitch:-3, lift:1,   zoom:1,  step:2 },
+  { t:7000, yaw:552, pitch:3,  lift:1,   zoom:1,  step:3 },
+  { t:7600, yaw:540, pitch:0,  lift:1,   zoom:1,  step:3 },
+  { t:8400, yaw:540, pitch:0,  lift:1,   zoom:0,  step:3 },
+  { t:8900, yaw:540, pitch:0,  lift:1,   zoom:0,  step:3 }
+];
+const up3Ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+
+async function upgrade3D(o){
+  const g = await garment3D({ front: o.front || o.before, back: o.before, printed: o.after,
+                              zoomAt: (UP_ZOOM[o.zoom] || UP_ZOOM.center).y, closeness: .36 });
+  const host = document.createElement("div");
+  host.className = "up-stage on up3";
+  host.innerHTML = `
+    <div class="up-bg"></div>
+    ${o.choose ? "" : `<div class="up-dots"><i></i><i></i><i></i><i></i></div>`}
+    <button type="button" class="up-close">${o.choose ? "Skip" : "Close"}</button>
+    ${o.choose ? "" : `<div class="up-cap"><div class="k"></div><div class="s"></div></div>
+    <div class="up-tools">
+      <button type="button" data-act="replay">Replay</button>
+      <button type="button" data-act="slow" aria-pressed="false">Slow</button>
+    </div>`}
+    ${o.choose ? `<div class="up-choose" hidden>
+      <button type="button" class="up-yes">${o.yes || "Add the upgrade"}</button>
+      <button type="button" class="up-no">${o.no || "Keep it plain"}</button>
+    </div>` : ""}`;
+  document.body.appendChild(host);
+  const q = s => host.querySelector(s);
+  g.canvas.className = "up3-canvas";
+  host.insertBefore(g.canvas, q(".up-bg").nextSibling);
+
+  upSampleBg(o.front || o.before, rgb => {
+    if (!rgb || !host.isConnected) return;
+    host.style.setProperty("--upbg", `rgb(${rgb.join(",")})`);
+    host.classList.add("tinted");
+    host.classList.toggle("pale", (rgb[0]*.299 + rgb[1]*.587 + rgb[2]*.114) > 148);
+  });
+
+  const cap = q(".up-cap"), dots = [...host.querySelectorAll(".up-dots i")];
+  let pace = 1, t0 = 0, raf = 0, capAt = -1, done = false;
+  let held = { yaw:0, pitch:0, lift:1, zoom:0 }, manual = false, drag = null;
+
+  function fit(){ g.size(innerWidth, innerHeight) }
+  fit(); addEventListener("resize", fit);
+
+  function say(k, s){
+    if (!cap) return;
+    cap.querySelector(".k").textContent = k;
+    cap.querySelector(".s").textContent = s || "";
+    cap.animate([{ opacity:0, transform:"translateX(-50%) translateY(10px)" },
+                 { opacity:1, transform:"translateX(-50%) translateY(0)" }],
+                { duration:340, easing:"cubic-bezier(.22,1,.36,1)", fill:"forwards" });
+  }
+  function ask(){
+    done = true;
+    const ch = q(".up-choose"); if (!ch) return;
+    ch.hidden = false;
+    ch.animate([{ opacity:0, transform:"translateX(-50%) translateY(14px)" },
+                { opacity:1, transform:"translateX(-50%) translateY(0)" }],
+               { duration:420, easing:"cubic-bezier(.22,1,.36,1)", fill:"forwards" });
+  }
+  function step(now){
+    if (manual) return;
+    if (!t0) t0 = now;
+    const t = Math.min(UP3_K[UP3_K.length-1].t, (now - t0) / pace);
+    let i = 0; while (i < UP3_K.length - 1 && UP3_K[i+1].t <= t) i++;
+    const a = UP3_K[i], b = UP3_K[Math.min(i+1, UP3_K.length-1)];
+    const p = up3Ease(Math.min(1, Math.max(0, (t - a.t) / Math.max(1, b.t - a.t))));
+    held = { yaw: upLerp(a.yaw,b.yaw,p), pitch: upLerp(a.pitch,b.pitch,p),
+             lift: upLerp(a.lift,b.lift,p), zoom: upLerp(a.zoom,b.zoom,p) };
+    g.frame(held.yaw, held.pitch, held.lift, held.zoom);
+    if (dots.length) dots.forEach((d,k) => d.classList.toggle("on", k <= (p > .5 ? b.step : a.step)));
+    const kf = p > .02 ? b : a, idx = UP3_K.indexOf(kf);
+    if (kf.cap && idx !== capAt){ capAt = idx; say(kf.cap[0], kf.cap[1]) }
+    if (t < UP3_K[UP3_K.length-1].t) raf = requestAnimationFrame(step);
+    else ask();
+  }
+  function play(){
+    cancelAnimationFrame(raf); manual = false; t0 = 0; capAt = -1; done = false;
+    if (cap) cap.style.opacity = 0;
+    const ch = q(".up-choose"); if (ch) ch.hidden = true;
+    raf = requestAnimationFrame(step);
+  }
+  function toEnd(){
+    cancelAnimationFrame(raf); manual = false;
+    const last = UP3_K[UP3_K.length-1];
+    held = { yaw:last.yaw, pitch:last.pitch, lift:1, zoom:last.zoom };
+    g.frame(held.yaw, held.pitch, held.lift, held.zoom);
+    ask();
+  }
+  function close(){
+    cancelAnimationFrame(raf); removeEventListener("resize", fit);
+    g.dispose(); host.remove(); document.documentElement.style.overflow = "";
+  }
+  document.documentElement.style.overflow = "hidden";
+
+  /* turn it in your hand, at any point */
+  host.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    manual = true; cancelAnimationFrame(raf);
+    drag = { x: e.clientX, y: e.clientY, yaw: held.yaw, pitch: held.pitch };
+    host.setPointerCapture(e.pointerId);
+    host.classList.add("up-turning");
+  });
+  host.addEventListener("pointermove", e => {
+    if (!drag) return;
+    held.yaw = drag.yaw + (e.clientX - drag.x) * .55;
+    held.pitch = Math.max(-26, Math.min(26, drag.pitch - (e.clientY - drag.y) * .22));
+    g.frame(held.yaw, held.pitch, held.lift, held.zoom);
+  });
+  const release = () => {
+    if (!drag) return;
+    drag = null; host.classList.remove("up-turning");
+    if (!done && o.choose) ask();       // they have seen it; let them decide
+  };
+  host.addEventListener("pointerup", release);
+  host.addEventListener("pointercancel", release);
+
+  q(".up-close").onclick = () => { if (o.choose) return toEnd(); close() };
+  host.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+    if (b.dataset.act === "replay") play();
+    if (b.dataset.act === "slow"){ pace = pace === 1 ? 2.4 : 1; b.setAttribute("aria-pressed", pace !== 1) }
+  });
+  const ch = q(".up-choose");
+  if (ch){
+    ch.querySelector(".up-yes").onclick = () => { close(); o.onAccept && o.onAccept() };
+    ch.querySelector(".up-no").onclick  = () => { close(); o.onDecline && o.onDecline() };
+  }
+  addEventListener("keydown", function esc(e){
+    if (e.key === "Escape"){ removeEventListener("keydown", esc); close(); o.choose && o.onDecline && o.onDecline() }
+  });
+  play();
+  return { close };
+}
+
 /* =============== BACK-PRINT UPGRADE — the animation the website will run ===============
    One player, driven frame by frame so the light can follow the garment as it
    turns and the camera can hold a real 3/4 look at the print. Everything it
@@ -1819,7 +2405,20 @@ function upSampleBg(url, cb){
   im.src = url;
 }
 
+/* The 3D one when the machine can manage it, the flat one when it can't: no
+   WebGL, the library blocked, or a photo that won't cut cleanly out of its
+   backdrop. Either way the customer gets the same film and the same choice. */
 function upgradePreview(o){
+  if (typeof upgrade3D === "function"){
+    return upgrade3D(o).catch(err => {
+      console.warn("[ace] showing the flat version:", (err && err.message) || err);
+      return upgradePreviewFlat(o);
+    });
+  }
+  return upgradePreviewFlat(o);
+}
+
+function upgradePreviewFlat(o){
   // o: {before, after, zoom, name, colour, label, price, base}
   const zoomAt = (UP_ZOOM[o.zoom] || UP_ZOOM.center).y;
   const host = document.createElement("div");
@@ -1828,20 +2427,24 @@ function upgradePreview(o){
     <div class="up-bg${o.light ? " light" : ""}"></div>
     <div class="up-floor"></div>
     <div class="up-box"><div class="up-cam">
-      <div class="up-side front"><img src="${o.before}" alt=""><div class="up-sheen"></div></div>
+      <div class="up-side front"><img src="${o.front || o.before}" alt=""><div class="up-sheen"></div></div>
       <div class="up-side back"><img class="plain" src="${o.before}" alt=""><img class="after" src="${o.after}" alt="">
         <div class="up-mark"><span>WHERE THE PRINT GOES</span></div><div class="up-sheen"></div></div>
       <div class="up-edge l"></div><div class="up-edge r"></div>
       <div class="up-edge tb t"></div><div class="up-edge tb b"></div>
     </div></div>
-    <div class="up-dots"><i></i><i></i><i></i><i></i></div>
-    <button type="button" class="up-close">Close</button>
-    <div class="up-cap"><div class="k"></div><div class="s"></div></div>
+    ${o.choose ? "" : `<div class="up-dots"><i></i><i></i><i></i><i></i></div>`}
+    <button type="button" class="up-close">${o.choose ? "Skip" : "Close"}</button>
+    ${o.choose ? "" : `<div class="up-cap"><div class="k"></div><div class="s"></div></div>
     <div class="up-tools">
       <button type="button" data-act="replay">Replay</button>
       <button type="button" data-act="slow" aria-pressed="false">Slow</button>
       <button type="button" data-act="spin" aria-pressed="false">Turn it myself</button>
-    </div>`;
+    </div>`}
+    ${o.choose ? `<div class="up-choose" hidden>
+      <button type="button" class="up-yes">${o.yes || "Add the upgrade"}</button>
+      <button type="button" class="up-no">${o.no || "Keep it plain"}</button>
+    </div>` : ""}`;
   document.body.appendChild(host);
 
   const q = s => host.querySelector(s);
@@ -1918,7 +2521,7 @@ function upgradePreview(o){
     const p = upEase[b.ease || "lin"](Math.min(1, Math.max(0, (t - a.t) / span)));
     draw(upLerp(a.yaw,b.yaw,p), upLerp(a.pitch,b.pitch,p), upLerp(a.s,b.s,p),
          upLerp(a.zoom,b.zoom,p), upLerp(a.mark,b.mark,p));
-    dots.forEach((d,k) => d.classList.toggle("on", k <= (p > .5 ? b.step : a.step)));
+    if (dots.length) dots.forEach((d,k) => d.classList.toggle("on", k <= (p > .5 ? b.step : a.step)));
     // captions land on their own keyframe and fade in
     const kf = (p > .02 ? b : a);
     const idx = K.indexOf(kf);
@@ -1958,17 +2561,28 @@ function upgradePreview(o){
   markArea();
 
   function say(k, s){
+    if (!cap) return;                    // the shop floor gets the film without the labels
     cap.querySelector(".k").textContent = k;
     cap.querySelector(".s").textContent = s || "";
     cap.animate([{ opacity:0, transform:"translateX(-50%) translateY(10px)" },
                  { opacity:1, transform:"translateX(-50%) translateY(0)" }],
                 { duration:360, easing:"cubic-bezier(.22,1,.36,1)", fill:"forwards" });
   }
-  function done(){ /* the last frame stays on screen */ }
+  function done(){
+    const ch = q(".up-choose");
+    if (!ch) return;                       // the editor's preview just stops
+    ch.hidden = false;
+    ch.animate([{ opacity:0, transform:"translateX(-50%) translateY(14px)" },
+                { opacity:1, transform:"translateX(-50%) translateY(0)" }],
+               { duration:420, easing:"cubic-bezier(.22,1,.36,1)", fill:"forwards" });
+    ch.querySelector(".up-yes").onclick = () => { close(); o.onAccept && o.onAccept(); };
+    ch.querySelector(".up-no").onclick  = () => { close(); o.onDecline && o.onDecline(); };
+  }
 
   function play(){
     cancelAnimationFrame(raf); manual = false; t0 = 0; capAt = -1;
-    cap.style.opacity = 0;
+    if (cap) cap.style.opacity = 0;
+    const ch = q(".up-choose"); if (ch) ch.hidden = true;
     raf = requestAnimationFrame(frame);
   }
   function close(){
@@ -1990,7 +2604,16 @@ function upgradePreview(o){
   });
   host.addEventListener("pointerup", () => { dragging = false; });
 
-  q(".up-close").onclick = close;
+  function toEnd(){
+    cancelAnimationFrame(raf); manual = false;
+    const last = K[K.length - 1];
+    draw(last.yaw, last.pitch, last.s, last.zoom, 0);
+    held = last.yaw; done();
+  }
+  q(".up-close").onclick = () => {
+    if (o.choose) return toEnd();        // skip to the end and let them decide
+    close();
+  };
   host.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
     const act = b.dataset.act;
     if (act === "replay"){ manual = false; host.querySelector('[data-act="spin"]').setAttribute("aria-pressed","false"); play(); }
@@ -2002,8 +2625,9 @@ function upgradePreview(o){
     }
   });
   addEventListener("keydown", function esc(e){
-    if (e.key === "Escape"){ removeEventListener("keydown", esc); close(); }
+    if (e.key === "Escape"){ removeEventListener("keydown", esc); close(); o.choose && o.onDecline && o.onDecline(); }
   });
+  q(".up-bg").addEventListener("click", () => { close(); o.choose && o.onDecline && o.onDecline(); });
 
   play();
   return { close };
@@ -2862,7 +3486,7 @@ async function pBundles(){
     <p class="help" style="margin:-8px 0 14px">A bundle price applies automatically when a customer's bag contains every piece of the bundle. The server always checks it, so it can't be faked. Bundles also appear in their own section on the website and on each product's page.</p>
     <div id="bOut"></div>`;
   $("#bOut").innerHTML=BUNDLES_A.length?`<div class="tblwrap"><table class="tbl"><thead><tr><th>Bundle</th><th>Pieces</th><th class="num">Normal price</th><th class="num">Bundle price</th><th>Status</th><th class="num">Order</th></tr></thead><tbody>
-    ${BUNDLES_A.map((b,i)=>{const reg=bundleRegularA(b);return `<tr data-i="${i}"><td><b>${esc(b.name)}</b></td><td style="font-size:13px">${bundleDesc(b)}</td><td class="num"><s class="muted">${bundleVariesA(b)?"up to ":""}${money(reg)}</s></td><td class="num"><b>${money(b.price)}</b>${reg>b.price?`<div style="color:var(--ok);font-size:12px">save ${money(reg-b.price)}</div>`:`<div style="color:var(--bad);font-size:12px">no saving</div>`}</td><td>${b.active?pill("active","Active"):pill("hidden","Off")}${b.channels==="online"?pill("scheduled","Web only"):b.channels==="store"?pill("scheduled","Store only"):""}</td>
+    ${BUNDLES_A.map((b,i)=>{const reg=bundleRegularA(b);return `<tr data-i="${i}"><td><b>${esc(b.name)}</b></td><td style="font-size:13px">${bundleDesc(b)}</td><td class="num"><s class="muted">${bundleVariesA(b)?"up to ":""}${money(reg)}</s></td><td class="num"><b>${money(b.price)}</b>${reg>b.price?`<div style="color:var(--ok);font-size:12px">save ${money(reg-b.price)}</div>`:`<div style="color:var(--bad);font-size:12px">no saving</div>`}</td><td>${b.active?pill("active","Active"):pill("hidden","Off")}${b.channels==="online"?pill("scheduled","Web only"):b.channels==="store"?pill("scheduled","Store only"):""}${b.pinned?pill("active","📌 "+esc(b.headline||"Pinned")):""}</td>
       <td class="num nowrap"><button class="btn ghost sm" data-mv="-1" ${i===0?"disabled":""}>↑</button> <button class="btn ghost sm" data-mv="1" ${i===BUNDLES_A.length-1?"disabled":""}>↓</button></td></tr>`}).join("")}</tbody></table></div>`
     :`<div class="empty">No bundles yet. Example: 1 black T-shirt + 1 white T-shirt for $45 instead of $50.</div>`;
   $$("#bOut tr[data-i]").forEach(r=>r.onclick=e=>{if(e.target.closest("[data-mv]"))return;editBundle(BUNDLES_A[+r.dataset.i])});
@@ -2871,7 +3495,7 @@ async function pBundles(){
   $("#bNew").onclick=()=>editBundle(null);
 }
 function editBundle(b){
-  const st={name:b?b.name:"",description:b?b.description:"",price:b?Number(b.price):"",active:b?b.active:true,channels:b?(b.channels||"both"):"both",items:b?JSON.parse(JSON.stringify(b.items||[])):[{product_id:(PRODUCTS[0]||{}).id,color:null,qty:1}]};
+  const st={name:b?b.name:"",description:b?b.description:"",price:b?Number(b.price):"",active:b?b.active:true,channels:b?(b.channels||"both"):"both",pinned:b?!!b.pinned:false,headline:b?(b.headline||""):"",items:b?JSON.parse(JSON.stringify(b.items||[])):[{product_id:(PRODUCTS[0]||{}).id,color:null,qty:1}]};
   const m=modal(`<h2>${b?"Edit bundle":"Create bundle"}</h2>
     <label class="fld"><span>Name</span><input type="text" id="bnName" maxlength="60" placeholder="e.g. Tee duo" value="${esc(st.name)}"></label>
     <label class="fld"><span>Short description (optional)</span><input type="text" id="bnDesc" maxlength="140" value="${esc(st.description)}"></label>
@@ -2884,8 +3508,16 @@ function editBundle(b){
       <option value="store" ${st.channels==="store"?"selected":""}>In-store only</option>
     </select></label>
     <p class="help" style="margin:-6px 0 12px">An online-only offer is ignored when you ring a sale up at the counter, and the other way round.</p>
+    <div style="border-top:1px solid var(--line);padding-top:12px;margin-bottom:10px">
+      <label class="toggle"><input type="checkbox" id="bnPin" ${st.pinned?"checked":""}> Pin it to the top of the home page</label>
+      <label class="fld" id="bnHeadWrap" ${st.pinned?"":"hidden"} style="margin-top:8px"><span>What to call it</span>
+        <input type="text" id="bnHead" maxlength="40" placeholder="Christmas sale" value="${esc(st.headline)}"></label>
+      <p class="help" style="margin:0">A pinned bundle is the first thing people see, right under the video and above the collection. Use it for the ones that only run for a few days — Black Friday, Christmas.</p>
+    </div>
     <div class="err" id="bnErr"></div>
     <div class="row between" style="margin-top:10px">${b?`<button class="btn danger sm" id="bnDel">Delete</button>`:"<span></span>"}<span class="row"><button class="btn ghost" id="bnCancel">Cancel</button><button class="btn" id="bnSave">Save</button></span></div>`);
+  $("#bnPin",m).onchange=()=>{$("#bnHeadWrap",m).hidden=!$("#bnPin",m).checked;
+    if($("#bnPin",m).checked&&!$("#bnHead",m).value.trim())$("#bnHead",m).focus()};
   const reg=()=>{const r=bundleRegularA(st),low=bundleLowestA(st);const pr=parseFloat($("#bnPrice",m).value);
     const varies=bundleVariesA(st);
     $("#bnReg",m).innerHTML=`${varies?"up to ":""}${money(r)}`
@@ -2929,7 +3561,12 @@ function editBundle(b){
     if(empty.length)return e(`Nothing is in ${empty.join(" or ")} yet, so this bundle could never apply.`);
     const r=bundleRegularA({items});
     if(price>=r)return e(`The bundle price must be lower than the normal price (${bundleVariesA({items})?"at most ":""}${money(r)}), or the offer could never apply.`);
-    const row={name,description:$("#bnDesc",m).value.trim(),price,items,active:$("#bnAct",m).checked,channels:$("#bnChan",m).value};
+    const pinned=$("#bnPin",m).checked;
+    const headline=$("#bnHead",m).value.trim();
+    if(pinned&&!headline)return e("Give the pinned sale a name — it becomes the heading on the home page.");
+    if(pinned&&$("#bnChan",m).value==="store")return e("A store-only bundle can't be pinned to the website.");
+    const row={name,description:$("#bnDesc",m).value.trim(),price,items,active:$("#bnAct",m).checked,channels:$("#bnChan",m).value,
+      pinned,headline:pinned?headline:null};
     if(!b)row.position=BUNDLES_A.length+1;
     const res=b?await db.from("bundles").update(row).eq("id",b.id):await db.from("bundles").insert(row);
     if(res.error)return e("Couldn't save: "+res.error.message);m.remove();toast("Bundle saved");pBundles()};
