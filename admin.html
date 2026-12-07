@@ -437,6 +437,8 @@ const db=window.supabase.createClient(window.ACE_CONFIG.SUPABASE_URL,window.ACE_
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// A link a customer typed: only ever an https:// address, never javascript: or data:.
+const safeLink=s=>/^https:\/\/[^\s"'<>]+$/i.test(String(s??"").trim())?String(s).trim():"";
 const money=n=>{const v=Math.round(Number(n||0)*100)/100;return(v<0?"−$":"$")+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2})};
 const STATUS=[["new","Submitted"],["confirmed","Confirmed"],["preparing","Preparing"],["out_for_delivery","Shipped"],["delivered","Delivered"],["cancelled","Cancelled"],["returned","Returned"],["refunded","Refunded"]];
 const PTYPE={cash_on_delivery:"Cash on delivery",omt:"OMT",whish:"Whish",other:"Other"};
@@ -457,7 +459,9 @@ function ago(ts){const s=(Date.now()-new Date(ts))/1000;if(s<60)return"just now"
 function waNumber(phone,country){let d=String(phone||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if((country||"Lebanon")==="Lebanon"&&!d.startsWith("961")){d=d.replace(/^0/,"");if(d.length<=8)d="961"+d}return d}
 const custKey=o=>{const d=String(o.phone||"").replace(/\D/g,"");return d.slice(-8)||("x"+(o.email||o.id))};
 const pill=(k,label)=>`<span class="pill p-${k}">${esc(label)}</span>`;
-function csv(rows,name){const s=rows.map(r=>r.map(v=>{v=v==null?"":String(v);return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v}).join(",")).join("\n");
+function csv(rows,name){const s=rows.map(r=>r.map(v=>{v=v==null?"":String(v);
+    // a cell starting with = + - @ would run as a formula in Excel or Sheets
+    if(/^[=+\-@\t\r]/.test(v)&&!/^-?\d+(\.\d+)?$/.test(v))v="'"+v;return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v}).join(",")).join("\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+s],{type:"text/csv"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function modal(html){const m=document.createElement("div");m.className="modal";m.innerHTML=`<div class="box" role="dialog" aria-modal="true">${html}</div>`;document.body.appendChild(m);m.addEventListener("click",e=>{if(e.target===m)m.remove()});return m}
 function rangeStart(r){const n=new Date();if(r==="today"){n.setHours(0,0,0,0);return n}if(r==="all")return new Date(0);return new Date(Date.now()-Number(r)*DAY)}
@@ -1618,7 +1622,7 @@ async function pOrder(num){
         <div style="margin-top:12px"><span class="lbl">Contact</span>${esc(o.phone)}${o.email?`<br><a href="mailto:${esc(o.email)}">${esc(o.email)}</a>`:""}${o.news_opt_in?`<div class="muted" style="font-size:12px">Subscribed to news and offers</div>`:""}</div>
         <div class="row" style="margin-top:10px"><a class="btn sm" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a><a class="btn ghost sm" href="tel:${esc(String(o.phone).replace(/[^\d+]/g,""))}">Call</a></div>
         <div style="margin-top:14px"><span class="lbl">Delivery address</span>${addr.map(esc).join("<br>")}</div>
-        ${o.map_link?`<a class="btn ghost sm" style="margin-top:8px" href="${esc(o.map_link)}" target="_blank" rel="noopener">Open map pin</a>`:""}
+        ${safeLink(o.map_link)?`<a class="btn ghost sm" style="margin-top:8px" href="${esc(safeLink(o.map_link))}" target="_blank" rel="noopener">Open map pin</a>`:""}
         ${o.notes?`<div style="margin-top:14px"><span class="lbl">Delivery instructions</span>${esc(o.notes)}</div>`:""}
       </div>
       <div class="card"><h2>Where this order came from</h2>${attrHtml(o)}</div>
@@ -3672,7 +3676,7 @@ async function pCustomer(key){
         <dl class="kv"><dt>Phone</dt><dd>${esc(c.phone)}</dd>${c.email?`<dt>Email</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd>`:""}${c.company?`<dt>Company</dt><dd>${esc(c.company)}</dd>`:""}<dt>News & offers</dt><dd>${c.news?"Subscribed":"Not subscribed"}</dd></dl>
         <div class="row" style="margin-top:10px"><a class="btn sm" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a><a class="btn ghost sm" href="tel:${esc(String(c.phone).replace(/[^\d+]/g,""))}">Call</a></div>
       </div>
-      <div class="card"><h2>Latest address</h2>${esc(c.address)}${c.map?`<br><a class="btn ghost sm" style="margin-top:8px" href="${esc(c.map)}" target="_blank" rel="noopener">Open map pin</a>`:""}</div>
+      <div class="card"><h2>Latest address</h2>${esc(c.address)}${safeLink(c.map)?`<br><a class="btn ghost sm" style="margin-top:8px" href="${esc(safeLink(c.map))}" target="_blank" rel="noopener">Open map pin</a>`:""}</div>
     </div>
   </div>`;
 }

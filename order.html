@@ -118,7 +118,13 @@ function theme(c){
   if(c.checkout){if(c.checkout.done_title)$("#title").textContent=c.checkout.done_title;if(c.checkout.done_text)$("#lead").textContent=c.checkout.done_text}
 }
 (async()=>{
-  const id=new URLSearchParams(location.search).get("id")||"";
+  // Take the order number out of the address bar straight away, so analytics,
+  // screenshots and shared links never carry it. A reload in this tab still works.
+  let id=new URLSearchParams(location.search).get("id")||"";
+  try{
+    if(id){sessionStorage.setItem("ace-order-id",id);history.replaceState(null,"",location.pathname)}
+    else id=sessionStorage.getItem("ace-order-id")||"";
+  }catch(e){}
   const valid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
   let cached=null;try{cached=JSON.parse(localStorage.getItem("ace-site")||"null")}catch(e){}
   theme(window.aceMerge(window.ACE_DEFAULT_CONTENT,cached||{}));
