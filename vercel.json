@@ -11,18 +11,18 @@
       "destination": "/:file"
     },
     {
-      "source": "/p/:slug",
-      "destination": "/"
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
     },
     {
-      "source": "/:slug",
-      "destination": "/"
-    },
-    {
-      "source": "/((?!api/).*)",
-      "destination": "/"
+      "source": "/:path((?!api/).*)",
+      "destination": "/api/page?path=/:path"
     }
   ],
+  "functions": {
+    "api/page.js": { "includeFiles": "{index.html,config.js}" },
+    "api/sitemap.js": { "includeFiles": "{index.html,config.js}" }
+  },
   "headers": [
     {
       "source": "/(.*)",
