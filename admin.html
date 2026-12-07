@@ -4611,6 +4611,7 @@ async function pSettings(){
     <div class="card"><h2>Analytics</h2>
       <p class="help" style="margin:-4px 0 10px">These IDs are public (they're visible in any website's code). Tracking only starts for visitors who accept cookies.</p>
       <label class="fld"><span>Google Analytics 4 · Measurement ID</span><input type="text" id="sGa" value="${esc(SETTINGS.ga4_measurement_id||"")}" placeholder="G-XXXXXXXXXX"></label>
+      <label class="fld"><span>Meta (Facebook &amp; Instagram) · Pixel ID</span><input type="text" id="sFb" value="${esc(SETTINGS.meta_pixel_id||"")}" placeholder="1234567890123456"><small class="help">From Meta Events Manager. Leave it empty and no Meta tracking loads at all. With it, Meta sees page views, product views, add to bag, checkout started and completed orders — which is what lets an ad optimise for sales instead of views.</small></label>
       <label class="fld"><span>PostHog · Project API key</span><input type="text" id="sPh" value="${esc(SETTINGS.posthog_key||"")}" placeholder="phc_…"></label>
       <label class="fld"><span>PostHog · Region</span><select id="sPhR"><option value="eu" ${SETTINGS.posthog_region!=="us"?"selected":""}>EU (Europe)</option><option value="us" ${SETTINGS.posthog_region==="us"?"selected":""}>US</option></select></label>
       <p class="help">Cancelled and returned orders are also sent to GA4 as refunds from the server. That part needs the <b>GA4_API_SECRET</b> variable in Vercel.</p>
@@ -4653,7 +4654,7 @@ async function pSettings(){
     const val=(id,d="")=>{const el=$("#"+id);return el?el.value:d};
     const rows=[["welcome_enabled",$("#sWelOn").checked?"true":"false"],["welcome_kind",$("#sWelKind").value],
       ["welcome_value",String(Math.max(0,parseFloat($("#sWelVal").value)||0))],["welcome_min_order",String(Math.max(0,parseFloat($("#sWelMin").value)||0))],
-      ["welcome_label",$("#sWelLabel").value.trim()],["account_cta",$("#sWelCta").value.trim()],["low_stock_threshold",String(Math.max(1,parseInt(val("sLow","3"))||3))],["delivery_days",val("sDays").trim()],["ga4_measurement_id",ga],["posthog_key",ph],["posthog_region",$("#sPhR").value],["whatsapp_number",wa],["instagram_url",ig],["delivery_fee",fee],["free_delivery_over",free],["delivery_text",$("#sDt").value.trim()],["payment_text",$("#sPt").value.trim()]].map(([key,value])=>({key,value}));
+      ["welcome_label",$("#sWelLabel").value.trim()],["account_cta",$("#sWelCta").value.trim()],["low_stock_threshold",String(Math.max(1,parseInt(val("sLow","3"))||3))],["delivery_days",val("sDays").trim()],["ga4_measurement_id",ga],["meta_pixel_id",$("#sFb").value.trim().replace(/[^0-9]/g,"")],["posthog_key",ph],["posthog_region",$("#sPhR").value],["whatsapp_number",wa],["instagram_url",ig],["delivery_fee",fee],["free_delivery_over",free],["delivery_text",$("#sDt").value.trim()],["payment_text",$("#sPt").value.trim()]].map(([key,value])=>({key,value}));
     const {error}=await db.from("settings").upsert(rows);if(error)return $("#sErr").textContent="Couldn't save: "+error.message;toast("Settings saved");
   };
   $$("[data-rmadmin]").forEach(b=>b.onclick=async()=>{if(!confirm(`Remove ${b.dataset.rmadmin} from the admin?`))return;const {error}=await db.from("admins").delete().eq("email",b.dataset.rmadmin);if(error)return toast(error.message,true);toast("Removed");pSettings()});

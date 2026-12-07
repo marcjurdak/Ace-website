@@ -505,6 +505,33 @@ section.co-sec{padding:28px 0 0}
 .px-add{flex:1;display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--fg);color:var(--bg);font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.06em;padding:0 18px;min-height:48px;border-radius:var(--radius,2px);width:100%}
 .px-add:hover{opacity:.88}
 .px-add:disabled{opacity:.4;cursor:not-allowed}
+/* The upgrade is the one thing on this page nobody is looking for, so it is a
+   panel the width of the page rather than a line of text under the button. */
+.up-pitch{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;padding:14px;
+  text-align:left;background:var(--surface);border:2px solid var(--fg);border-radius:var(--radius,2px);
+  position:relative;overflow:hidden;cursor:pointer}
+.up-pitch:hover{background:var(--fg);color:var(--bg)}
+.up-pitch:hover .up-pitch-kick{background:var(--bg);color:var(--fg)}
+.up-pitch:hover .up-pitch-shot i{background:var(--bg);color:var(--fg)}
+.up-pitch:hover .up-pitch-note{opacity:.75}
+.up-pitch-shot{position:relative;flex-shrink:0;width:62px;height:62px;overflow:hidden;
+  background:var(--bg);border-radius:var(--radius,2px)}
+.up-pitch-shot img{width:100%;height:100%;object-fit:cover;display:block}
+.up-pitch-shot i{position:absolute;left:0;bottom:0;font-style:normal;font-size:9px;font-weight:700;
+  letter-spacing:.1em;padding:2px 5px;background:var(--fg);color:var(--bg)}
+.up-pitch-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.up-pitch-kick{align-self:flex-start;font-size:9.5px;font-weight:700;letter-spacing:.16em;
+  text-transform:uppercase;padding:2px 6px;background:var(--fg);color:var(--bg)}
+.up-pitch-title{font-size:14.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:1.25}
+.up-pitch-note{font-size:12.5px;line-height:1.35;opacity:.68}
+.up-pitch-go{flex-shrink:0;font-size:19px;line-height:1}
+/* a slow sweep of light across it, so the eye catches it on the way past */
+.up-pitch::after{content:"";position:absolute;top:0;bottom:0;width:38%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);
+  animation:upSweep 4.6s ease-in-out infinite}
+@keyframes upSweep{0%{left:-45%}55%,100%{left:115%}}
+@media (prefers-reduced-motion:reduce){.up-pitch::after{display:none}}
+@media (max-width:420px){.up-pitch-shot{width:54px;height:54px}.up-pitch-title{font-size:13.5px}}
 .px-usp{list-style:none;margin-top:18px;border-top:1px solid var(--line)}
 .px-usp li{display:flex;gap:10px;align-items:flex-start;font-size:14px;padding:11px 0;border-bottom:1px solid var(--line)}
 .px-usp li b{font-weight:600}
@@ -1329,8 +1356,15 @@ footer small{font-size:12px;letter-spacing:.04em}
         <p class="pre-line" id="preLine" hidden></p>
         <div class="px-row"><div class="qty"><button id="qMinus" aria-label="Decrease quantity">−</button><output id="qVal">1</output><button id="qPlus" aria-label="Increase quantity">+</button></div>
           <button class="px-add" id="addBtn"><span>Add to bag</span><span aria-hidden="true">→</span></button></div>
-        <button class="px-up" type="button" id="upBtn" hidden><span id="upLabel">Upgrade this item</span><span aria-hidden="true">↻</span></button>
-        <div class="px-upnote" id="upNote" hidden></div>
+        <button class="up-pitch" type="button" id="upBtn" hidden>
+          <span class="up-pitch-shot"><img id="upShot" alt="" loading="lazy"><i>3D</i></span>
+          <span class="up-pitch-text">
+            <b class="up-pitch-kick" id="upKick">Make it yours</b>
+            <b class="up-pitch-title" id="upLabel">Upgrade this item</b>
+            <span class="up-pitch-note" id="upNote"></span>
+          </span>
+          <span class="up-pitch-go" aria-hidden="true">↻</span>
+        </button>
         <div class="hint" id="addHint" aria-live="polite"></div>
         <div class="notify-box" id="notifyBox" hidden>
           <b id="notifyTitle">Coming soon</b>
@@ -1536,7 +1570,7 @@ footer small{font-size:12px;letter-spacing:.04em}
 <script>
 /* ===== ACE storefront ===== */
 const db=window.supabase.createClient(window.ACE_CONFIG.SUPABASE_URL,window.ACE_CONFIG.SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:"ace-auth"}});
-const SETTINGS={whatsapp_number:"",instagram_url:"",delivery_fee:"",free_delivery_over:"",delivery_text:"",payment_text:""};
+const SETTINGS={whatsapp_number:"",instagram_url:"",delivery_fee:"",free_delivery_over:"",delivery_text:"",payment_text:"",meta_pixel_id:""};
 const PREVIEW=new URLSearchParams(location.search).has("preview");
 let C=window.aceMerge(window.ACE_DEFAULT_CONTENT,{});
 function getPath(o,p){return p.split(".").reduce((a,k)=>a==null?a:a[k],o)}
@@ -2167,7 +2201,59 @@ function logEvent(name,params){
     db.rpc("log_event",{p}).then(()=>{},()=>{});
   }catch(e){}
 }
-function track(name,params){logEvent(name,params);try{window.aceAnalytics&&window.aceAnalytics.track(name,params)}catch(e){}}
+/* =============== THE META PIXEL ===============
+   Meta can only optimise for what it can see. Everything the shop already
+   reports goes through track(), so the pixel rides on that one funnel and can
+   never drift out of step with our own numbers.
+
+   The pixel id lives in the shop's settings, not in this file, so it can be
+   set or changed from the admin without a deploy. Until an id is saved,
+   nothing loads and nothing is sent — events are held briefly and replayed
+   once the id arrives, so the first page view of a session is not lost. */
+const FB_MAP = {
+  page_view:"PageView", view_item:"ViewContent", view_item_list:"ViewCategory",
+  add_to_cart:"AddToCart", begin_checkout:"InitiateCheckout", purchase:"Purchase",
+  search:"Search", add_to_wishlist:"AddToWishlist", sign_up:"CompleteRegistration",
+  waitlist_signup:"Lead", notify_me:"Lead", review_submitted:"SubmitApplication"
+};
+let fbQueue = [], fbReady = false;
+function fbBoot(id){
+  if (fbReady || !id) return;
+  fbReady = true;
+  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
+    n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}
+    (window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
+  try{ fbq("init", String(id).trim()) }catch(e){ return }
+  fbQueue.forEach(a => { try{ fbq("track", a[0], a[1]) }catch(e){} });
+  fbQueue = [];
+}
+function fbParams(name, p){
+  p = p || {};
+  const out = {}, items = p.items || [];
+  if (items.length){
+    out.content_type = "product";
+    out.content_ids = items.map(i => i.item_id).filter(Boolean);
+    out.contents = items.map(i => ({ id:i.item_id, quantity:i.quantity||1, item_price:i.price }));
+    if (items[0].item_name) out.content_name = items[0].item_name;
+  }
+  const val = p.value != null ? Number(p.value)
+    : items.reduce((s,i) => s + (Number(i.price)||0) * (i.quantity||1), 0);
+  if (val) out.value = Math.round(val * 100) / 100;
+  out.currency = p.currency || "USD";
+  if (p.search_term) out.search_string = p.search_term;
+  if (p.transaction_id) out.order_id = p.transaction_id;
+  return out;
+}
+function fbTrack(name, params){
+  const ev = FB_MAP[name];
+  if (!ev) return;
+  const d = fbParams(name, params);
+  if (!fbReady){ if (fbQueue.length < 40) fbQueue.push([ev, d]); return }
+  try{ fbq("track", ev, d) }catch(e){}
+}
+function track(name,params){logEvent(name,params);try{window.aceAnalytics&&window.aceAnalytics.track(name,params)}catch(e){}try{fbTrack(name,params)}catch(e){}}
 function bagItems(){return bag.map(l=>{const {p,c}=lineInfo(l);return p&&c?gaItem(p,c,l.size,l.qty):null}).filter(Boolean)}
 function trackList(){const vis=PRODUCTS.filter(p=>secOfCat(p.cat)===curSec&&!pLocked(p)&&(cat==="all"||(cat==="sale"?p.sale:p.cat===cat)));if(!vis.length)return;
   track("view_item_list",{item_list_id:cat,item_list_name:catLabel(cat),items:vis.map((p,i)=>gaItem(p,p.colors[cardColor[p.id]||0],null,1,i))})}
@@ -3559,12 +3645,15 @@ function renderPdp(){
   pl.textContent=plTxt;pl.hidden=!(pre&&plTxt&&!soon);
   // the upgrade: only when the shop has published it and this colour is ready
   const ub=$("#upBtn"),un=$("#upNote");
-  ub.hidden=!upg||soon||c.soldOut;un.hidden=ub.hidden;
+  ub.hidden=!upg||soon||c.soldOut;un.hidden=false;   // the note lives inside the panel now
   if(upg&&!ub.hidden){
+    $("#upKick").textContent=upOn?"Added":"New";
     $("#upLabel").textContent=upOn?"See it plain again":`Upgrade this item — +${money(upg.price)}`;
-    un.innerHTML=upOn
-      ? `<img src="${esc(c.up.after)}" alt=""><span><b>${esc(upg.label||"Back print")} added.</b> ${esc(upg.note||"")} Turn it around again to go back to the plain one.</span>`
-      : `<img src="${esc(c.up.before)}" alt=""><span><b>The back is plain.</b> ${esc(upg.note||"Turn it around and see it with the print on the back.")} <b>+${money(upg.price)}</b></span>`;
+    const shot=$("#upShot");shot.src=upOn?c.up.after:(c.up.before||c.up.front||"");
+    shot.alt=upOn?`${p.name} with ${upg.label||"the back print"}`:`${p.name} back`;
+    un.textContent=upOn
+      ? `${upg.label||"Back print"} added. Turn it around again to go back to the plain one.`
+      : `The back is plain. ${upg.note||"Turn it around in 3D and see it with the print on the back."}`;
   }
   $("#pxStName").textContent=p.name;$("#pxStPrice").innerHTML=`${esc(c.n)}${cur.size?" · "+esc(cur.size):""} · ${money(p.price+(upOn?upg.price:0))}`;
   $("#pxStAdd").disabled=c.soldOut;
@@ -4048,6 +4137,8 @@ $("#confirmBtn").addEventListener("click",async()=>{
   const {data,error}=await db.rpc("place_order",{p:payload});
   placing=false;btn.disabled=false;btn.textContent=(C.checkout&&C.checkout.confirm_button)||"Confirm order";
   if(error||!data){$("#rvErr").textContent=(error&&error.message&&!/fetch|network/i.test(error.message)?error.message:"We couldn't place your order. Check your connection and try again.");await loadProducts(true);renderReview();return}
+  // the order is real: report it before the bag is emptied, or the sale is invisible
+  try{ track("purchase",{transaction_id:data.order_id,value:bagTotal(),currency:"USD",items:bagItems()}) }catch(e){}
   DISC=null;$("#fCode").value="";bag=[];save();updateCount();try{sessionStorage.removeItem("ace-ckey");sessionStorage.setItem("ace-just-ordered",data.order_id)}catch(e){}
   btn.disabled=true;btn.textContent="Order confirmed ✓";
   location.href="/order?id="+encodeURIComponent(data.order_id);
@@ -4098,6 +4189,7 @@ async function loadCategories(){
 async function loadSettings(){
   const {data}=await db.from("settings").select("key,value");
   (data||[]).forEach(r=>{SETTINGS[r.key]=r.value||""});
+  fbBoot(SETTINGS.meta_pixel_id);   // nothing loads until the shop has saved an id
   updateShipping();
   const cfgA=()=>window.aceAnalytics&&window.aceAnalytics.configure({ga4:SETTINGS.ga4_measurement_id,posthogKey:SETTINGS.posthog_key,posthogHost:SETTINGS.posthog_region});
   if(window.aceAnalytics)cfgA();else addEventListener("DOMContentLoaded",cfgA);
