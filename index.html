@@ -2216,10 +2216,19 @@ const FB_MAP = {
   search:"Search", add_to_wishlist:"AddToWishlist", sign_up:"CompleteRegistration",
   waitlist_signup:"Lead", notify_me:"Lead", review_submitted:"SubmitApplication"
 };
-let fbQueue = [], fbReady = false;
+let fbQueue = [], fbReady = false, fbBootedId = "";
 function fbBoot(id){
-  if (fbReady || !id) return;
-  fbReady = true;
+  id = String(id || "").trim();
+  if (!id) return;
+  if (fbReady){
+    // The settings arrived after the fast start. Same id is the normal case; a
+    // different one means config.js is stale and only a deploy can fix it, so say
+    // so loudly rather than silently reporting to the wrong pixel.
+    if (fbBootedId && id !== fbBootedId)
+      console.warn("[ace] the pixel saved in the admin (" + id + ") is not the one this page started (" + fbBootedId + "). Update META_PIXEL_ID in config.js.");
+    return;
+  }
+  fbReady = true; fbBootedId = id;
   !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
     n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
     n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;
@@ -2229,6 +2238,10 @@ function fbBoot(id){
   fbQueue.forEach(a => { try{ fbq("track", a[0], a[1]) }catch(e){} });
   fbQueue = [];
 }
+// Start it now, from the file the browser already has, instead of waiting for the
+// settings to come back from the database. That wait was most of a second, and a
+// visitor who left inside it was never counted at all.
+try{ fbBoot((window.ACE_CONFIG || {}).META_PIXEL_ID) }catch(e){}
 function fbParams(name, p){
   p = p || {};
   const out = {}, items = p.items || [];
