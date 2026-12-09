@@ -1493,8 +1493,8 @@ footer small{font-size:12px;letter-spacing:.04em}
         <h4>Delivery</h4>
         <label class="fld"><span>Country / region</span>
           <select id="fCountry" autocomplete="country-name">
-            <option>Lebanon</option><option>United Arab Emirates</option><option>Saudi Arabia</option><option>Qatar</option><option>Kuwait</option><option>Jordan</option><option>Cyprus</option><option>France</option><option>United Kingdom</option><option>United States</option><option>Other</option>
-          </select></label>
+            <option>Lebanon</option>
+          </select><small class="fld-help">We deliver within Lebanon only.</small></label>
         <div class="row2">
           <label class="fld"><span>First name</span><input id="fFirst" autocomplete="given-name"></label>
           <label class="fld"><span>Last name</span><input id="fLast" autocomplete="family-name"></label>
@@ -3926,7 +3926,7 @@ function waLink(text){return `https://wa.me/${String(SETTINGS.whatsapp_number||"
 const F=["fEmail","fCountry","fFirst","fLast","fCompany","fAddr1","fAddr2","fCity","fZip","fPhone","fMap","fNotes"];
 let cust={};try{cust=JSON.parse(localStorage.getItem("ace-customer")||"{}")||{}}catch(e){cust={}}
 const persist=()=>{try{if($("#fSave").checked)localStorage.setItem("ace-customer",JSON.stringify(cust));else localStorage.removeItem("ace-customer")}catch(e){}};
-F.forEach(id=>{const el=$("#"+id);if(cust[id])el.value=cust[id];const on=()=>{el.removeAttribute("aria-invalid");cust[id]=el.value;persist()};el.addEventListener("input",on);el.addEventListener("change",on)});
+F.forEach(id=>{const el=$("#"+id);if(cust[id]){el.value=cust[id];if(el.tagName==="SELECT"&&el.selectedIndex<0)el.selectedIndex=0}const on=()=>{el.removeAttribute("aria-invalid");cust[id]=el.value;persist()};el.addEventListener("input",on);el.addEventListener("change",on)});
 if(cust.fNews)$("#fNews").checked=true;
 $("#fNews").onchange=()=>{cust.fNews=$("#fNews").checked;persist()};
 $("#fSave").onchange=persist;
