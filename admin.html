@@ -4636,6 +4636,11 @@ async function pSettings(){
         so a driver is sent without you calling them. Counter sales are never sent. You can always send one by hand from the order itself.</p>
       <label class="toggle"><input type="checkbox" id="sCourier" ${SETTINGS.courier_auto_send==="true"?"checked":""}> Send website orders automatically</label>
       <p class="help" id="sCourierMsg" style="margin:10px 0 0"></p>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <p class="help" style="margin:0 0 8px">Checks whether Wakilni accepts your key. It creates nothing and sends no driver.</p>
+        <button class="btn ghost sm" id="sCourierCheck">Check the connection</button>
+        <p class="help" id="sCourierCheckMsg" style="margin:10px 0 0"></p>
+      </div>
     </div>
     <div class="card"><h2>Owners</h2>
       <p class="help" style="margin:-4px 0 10px">Full access to everything. For counter staff with limited access, use <a href="#/staff">Staff &amp; permissions</a> instead.</p>
@@ -4678,6 +4683,25 @@ async function pSettings(){
     msg.style.color="";
     msg.textContent=on?"On — website orders go to Wakilni as they come in."
                       :"Off — nothing is sent. You can still send each order by hand.";
+  };
+  $("#sCourierCheck").onclick=async()=>{
+    const b=$("#sCourierCheck"),msg=$("#sCourierCheckMsg");
+    b.disabled=true;msg.style.color="";msg.textContent="Asking Wakilni…";
+    let r={};
+    try{const {data}=await db.auth.getSession();const tok=data.session&&data.session.access_token;
+      const res=await fetch("/api/wakilni",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:JSON.stringify({action:"ping"})});
+      r=await res.json().catch(()=>({}));if(!res.ok)r={ok:false,reason:r.error||("Error "+res.status)};
+    }catch(e){r={ok:false,reason:e.message||String(e)}}
+    b.disabled=false;
+    if(r.ok){
+      const live=/\/\/api\.wakilni\.com/.test(r.host||"");
+      msg.style.color="";
+      msg.innerHTML="<b>Connected.</b> Wakilni accepted your key on their "+(live?"<b>live</b>":"<b>test</b>")+" system."
+        +(r.auto_send?"":" Orders are not being sent yet — that last switch is set on the website, tell Claude when you want it on.");
+    }else{
+      msg.style.color="var(--bad)";
+      msg.textContent="Not connected. "+(r.reason||"Wakilni did not accept the key.");
+    }
   };
   $("#sTestMail").onclick=async()=>{const b=$("#sTestMail");b.disabled=true;$("#sTestMsg").textContent="Sending…";const r=await callNotify({action:"test"});b.disabled=false;
     $("#sTestMsg").textContent=r.ok?"Sent. Check your inbox (and spam folder).":"Failed: "+(r.error||"unknown error");$("#sTestMsg").style.color=r.ok?"":"var(--bad)"};

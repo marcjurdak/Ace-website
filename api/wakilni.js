@@ -192,6 +192,27 @@ async function dispatchOrder(order) {
   };
 }
 
+// Is this call carrying the session of someone on the admins list? Same check the
+// order emails use, so there is one answer to "who is an admin" on the whole site.
+async function adminEmail(req) {
+  const m = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
+  if (!m) return null;
+  try {
+    const r = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, {
+      headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${m[1]}` },
+    });
+    if (!r.ok) return null;
+    const user = await r.json().catch(() => null);
+    const email = user && user.email;
+    if (!email) return null;
+    const want = String(email).trim().toLowerCase();
+    const rows = await sb("admins?select=email");
+    return (rows || []).some((x) => String(x.email || "").trim().toLowerCase() === want) ? email : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readBody(req) {
   if (req.body && typeof req.body === "object") return req.body;
   if (typeof req.body === "string") { try { return JSON.parse(req.body); } catch { return {}; } }
@@ -212,13 +233,20 @@ module.exports = async function handler(req, res) {
   const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "ORDER_WEBHOOK_SECRET"].filter((k) => !env(k));
   if (missing.length) return send(500, { error: "Server not configured: missing " + missing.join(", ") });
 
-  // The database is the only caller, and it proves itself with the shared secret.
-  if (!safeEqual(req.headers["x-ace-webhook-secret"], env("ORDER_WEBHOOK_SECRET"))) {
-    log("warn", "rejected a call with the wrong secret");
-    return send(401, { error: "Unauthorized" });
-  }
-
   const body = await readBody(req);
+
+  // Dispatching a driver is the database's job, and it proves itself with the shared
+  // secret. Checking the key is nobody's job but Marc's, so a signed-in admin may do
+  // that one and only that one — it touches no order and sends no driver.
+  const fromDatabase = safeEqual(req.headers["x-ace-webhook-secret"], env("ORDER_WEBHOOK_SECRET"));
+  if (!fromDatabase) {
+    const who = body.action === "ping" ? await adminEmail(req) : null;
+    if (!who) {
+      log("warn", "rejected a call that proved nothing");
+      return send(401, { error: "Unauthorized" });
+    }
+    log("info", "an admin asked whether the courier key works");
+  }
 
   // A check that the key works, touching no order and dispatching nobody.
   if (body.action === "ping") {
