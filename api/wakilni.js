@@ -165,9 +165,12 @@ async function dispatchOrder(order) {
   const bulk = await call(tok, "/api/v2/clients/start_bulk", {
     method: "POST",
     body: JSON.stringify({
-      // Theirs, and a number. Sending a made-up string got the bulk rejected, so when
-      // it is not set we leave it out and let the account's own pickup address stand.
-      location_id: Number(envAnyCase("WAKILNI_PICKUP_LOCATION_ID")) || undefined,
+      // Their docs call this "customer's location id reference from your app" and do
+      // not mark it required, but their server refuses the bulk without it:
+      //   422 {"errors":{"location_id":["The location id field is required."]}}
+      // So it is OUR number for the place a driver collects from, and it must always
+      // be sent. ACE collects from one place, so 1 unless Marc sets another.
+      location_id: Number(envAnyCase("WAKILNI_PICKUP_LOCATION_ID")) || 1,
       longitude: Number(envAnyCase("WAKILNI_PICKUP_LNG")) || undefined,
       latitude: Number(envAnyCase("WAKILNI_PICKUP_LAT")) || undefined,
       floor: Number(envAnyCase("WAKILNI_PICKUP_FLOOR")) || 0,

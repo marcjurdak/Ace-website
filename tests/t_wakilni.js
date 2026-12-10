@@ -113,6 +113,13 @@ function fakeRes() {
   t("every call carries the token as a bearer", [start, add, end].every((x) => x.auth === "Bearer tok-from-" + WK),
     [start && start.auth]);
 
+  console.log("\n--- the pickup, which Wakilni refuses a bulk without ---");
+  const sb_ = start ? start.body : {};
+  t("location_id is always sent", sb_.location_id !== undefined, sb_);
+  t("  and it is a number", typeof sb_.location_id === "number", typeof sb_.location_id);
+  t("  never zero or blank, which they read as missing", !!sb_.location_id, sb_.location_id);
+  t("the collection area is named", !!sb_.area, sb_.area);
+
   console.log("\n--- the one field Wakilni says is required ---");
   const d = add ? add.body : {};
   t("receiver_location_id is sent", d.receiver_location_id !== undefined);
