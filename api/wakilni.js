@@ -91,10 +91,15 @@ async function token(base) {
   throw err;
 }
 
+// The token is only valid on the host that issued it, and the token call can succeed
+// on a host that is not BASE. Carrying the host alongside the token keeps a live key
+// from being used against the test host, and the other way round.
 async function call(tok, path, opts = {}) {
-  const r = await fetch(`${BASE}${path}`, {
+  const host = (tok && tok.host) || BASE;
+  const bearer = (tok && tok.token) || tok;
+  const r = await fetch(`${host}${path}`, {
     ...opts,
-    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json", Accept: "application/json", ...(opts.headers || {}) },
+    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json", Accept: "application/json", ...(opts.headers || {}) },
   });
   const text = await r.text();
   let json = null;
@@ -129,6 +134,19 @@ function coordsFrom(mapLink) {
   return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
 }
 
+// receiver_location_id is the one field Wakilni marks required, and it is a NUMBER:
+// our reference for this recipient's address, not one of theirs. Order numbers are
+// not always digits, so fold whatever we have into a stable positive integer — the
+// same order always yields the same id, which is the point of sending one at all.
+function refNumber(value) {
+  const s = String(value || "");
+  const digits = s.replace(/\D/g, "");
+  if (digits && digits.length <= 15) return Number(digits);
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 2147483647;
+  return h || 1;
+}
+
 function packagesFor(order) {
   const items = Array.isArray(order.items) ? order.items : [];
   return items.map((i) => ({
@@ -140,14 +158,16 @@ function packagesFor(order) {
 }
 
 async function dispatchOrder(order) {
-  const tok = (await token()).token;
+  const tok = await token();   // carries both the token and the host that issued it
   const area = await areaName(tok, order.city);
   const pt = coordsFrom(order.map_link);
 
   const bulk = await call(tok, "/api/v2/clients/start_bulk", {
     method: "POST",
     body: JSON.stringify({
-      location_id: envAnyCase("WAKILNI_PICKUP_LOCATION_ID") || "ace-store",
+      // Theirs, and a number. Sending a made-up string got the bulk rejected, so when
+      // it is not set we leave it out and let the account's own pickup address stand.
+      location_id: Number(envAnyCase("WAKILNI_PICKUP_LOCATION_ID")) || undefined,
       longitude: Number(envAnyCase("WAKILNI_PICKUP_LNG")) || undefined,
       latitude: Number(envAnyCase("WAKILNI_PICKUP_LAT")) || undefined,
       floor: Number(envAnyCase("WAKILNI_PICKUP_FLOOR")) || 0,
@@ -162,8 +182,10 @@ async function dispatchOrder(order) {
     method: "POST",
     body: JSON.stringify({
       get_order_details: true,
+      waybill: refNumber(order.order_number),
       // their only required field, and it is OUR reference for the address, not theirs
-      receiver_location_id: `ace-order-${order.order_number}`,
+      receiver_location_id: refNumber(order.order_number),
+      receiver_id: refNumber(order.phone || order.email || order.order_number),
       receiver_first_name: order.first_name || "",
       receiver_last_name: order.last_name || "",
       receiver_phone_number: order.phone || "",
@@ -188,7 +210,10 @@ async function dispatchOrder(order) {
   return {
     bulk_id: String(bulkId),
     tracking_id: String(d.tracking_id || d.trackingId || d.tracking || ""),
-    wakilni_order_id: String(d.order_id || d.id || ""),
+    // their field is delivery_id; the old code never looked for it and so always
+    // recorded an empty order id, which is what you need to cancel or chase one
+    wakilni_order_id: String(d.delivery_id || d.order_id || d.id || ""),
+    tracking_url: String(d.tracking_url || ""),
   };
 }
 
@@ -268,7 +293,7 @@ module.exports = async function handler(req, res) {
     for (const h of hosts) {
       try {
         const t = await token(h);
-        return send(200, { ok: true, host: h, method: t.method, have, where,
+        return send(200, { ok: true, host: h, method: t.how, have, where,
           auto_send: wk.enabled(),
           using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
           also_tried: report, note: "Wakilni accepted the key on this host and issued a token." });
