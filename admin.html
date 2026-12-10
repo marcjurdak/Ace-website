@@ -4694,10 +4694,13 @@ async function pSettings(){
     }catch(e){r={ok:false,reason:e.message||String(e)}}
     b.disabled=false;
     if(r.ok){
-      const live=/\/\/api\.wakilni\.com/.test(r.host||"");
-      msg.style.color="";
-      msg.innerHTML="<b>Connected.</b> Wakilni accepted your key on their "+(live?"<b>live</b>":"<b>test</b>")+" system."
-        +(r.auto_send?"":" Orders are not being sent yet — that last switch is set on the website, tell Claude when you want it on.");
+      const sendingLive=/\/\/api\.wakilni\.com/.test(r.sending_to||"");
+      const bits=["<b>Connected.</b> Wakilni accepted your key on: <b>"
+        +((r.accepted_on||[r.host]).map(h=>/\/\/api\.wakilni\.com/.test(h)?"the real system":"the test system").join("</b> and <b>"))+"</b>."];
+      bits.push("Orders are being sent to <b>"+(sendingLive?"the real system":"the test system")+"</b>.");
+      if(!r.works_live) bits.push("Your key does <b>not</b> open the real system — ask Wakilni for a production key when you want real drivers.");
+      if(!r.auto_send) bits.push("Nothing is actually being sent yet: the last switch is off.");
+      msg.style.color=""; msg.innerHTML=bits.join(" ");
     }else{
       msg.style.color="var(--bad)";
       msg.textContent="Not connected. "+(r.reason||"Wakilni did not accept the key.");

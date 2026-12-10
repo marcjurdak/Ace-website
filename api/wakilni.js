@@ -289,17 +289,25 @@ module.exports = async function handler(req, res) {
     // each host in turn and find out which one this key belongs to.
     const hosts = [BASE, "https://api-dev.wakilni.com", "https://api.wakilni.com"]
       .filter((h, i, a) => a.indexOf(h) === i);
-    const report = [];
+    // Every host is asked, not just the first that works. A key that only opens the
+    // test system looks identical to a live one until you ask the live host too, and
+    // that difference is the whole of "will a real driver actually come".
+    const report = [], accepted = [];
     for (const h of hosts) {
       try {
         const t = await token(h);
-        return send(200, { ok: true, host: h, method: t.how, have, where,
-          auto_send: wk.enabled(),
-          using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
-          also_tried: report, note: "Wakilni accepted the key on this host and issued a token." });
+        accepted.push({ host: h, method: t.how });
       } catch (e) {
         report.push({ host: h, attempts: e.tried || [{ error: String(e.message || e).slice(0, 160) }] });
       }
+    }
+    if (accepted.length) {
+      const live = accepted.find((a) => /\/\/api\.wakilni\.com/.test(a.host));
+      return send(200, { ok: true, host: (live || accepted[0]).host, method: (live || accepted[0]).method,
+        have, where, auto_send: wk.enabled(), sending_to: BASE,
+        accepted_on: accepted.map((a) => a.host), works_live: !!live,
+        using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
+        also_tried: report, note: "Wakilni accepted the key on the hosts listed in accepted_on." });
     }
     return send(200, { ok: false, have, where, default_host: BASE,
       using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
