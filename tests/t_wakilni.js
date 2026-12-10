@@ -192,6 +192,30 @@ function fakeRes() {
     { code: res2.code, payload: res2.payload });
   failAuthOn = null;
 
+  console.log("\n--- the rehearsal ---");
+  seen.length = 0; supa.length = 0;
+  const admin = { authorization: "Bearer admin-token" };
+  // the stand-in Supabase answers /auth/v1/user and the admins table for adminEmail
+  const rehearsal = await run({ action: "test_delivery" });
+  t("a rehearsal is accepted", rehearsal.payload && rehearsal.payload.ok === true, rehearsal.payload);
+  const reh = seen.find((x) => x.path.startsWith("/api/v2/clients/add_delivery/"));
+  t("  it goes down the same road as a real order", !!reh);
+  t("  the driver is told plainly it is a test",
+    reh && /TEST/.test(reh.body.receiver_first_name || ""), reh && reh.body.receiver_first_name);
+  t("  and nothing is written to the shop", supa.length === 0, supa);
+
+  console.log("\n--- the rehearsal on the live system ---");
+  process.env.WAKILNI_BASE = "https://api.wakilni.com";
+  delete require.cache[require.resolve(path.join("/home/claude/ace-website", "api", "wakilni.js"))];
+  const liveHandler = require(path.join("/home/claude/ace-website", "api", "wakilni.js"));
+  const res3 = fakeRes();
+  seen.length = 0;
+  await liveHandler({ method: "POST", headers: { "x-ace-webhook-secret": "hook-secret" }, body: { action: "test_delivery" } }, res3);
+  t("it is refused outright", res3.payload && res3.payload.ok === false, res3.payload);
+  t("  and says why", res3.payload && /live system/i.test(res3.payload.error || ""), res3.payload);
+  t("  no driver was ever asked for", seen.length === 0, seen.map((x) => x.path));
+  process.env.WAKILNI_BASE = `http://localhost:${WK}`;
+
   s1.close(); s2.close();
   console.log(`\n${P.length} passed, ${F.length} failed`);
   process.exit(F.length ? 1 : 0);

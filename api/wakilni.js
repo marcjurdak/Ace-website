@@ -265,7 +265,7 @@ module.exports = async function handler(req, res) {
   // that one and only that one — it touches no order and sends no driver.
   const fromDatabase = safeEqual(req.headers["x-ace-webhook-secret"], env("ORDER_WEBHOOK_SECRET"));
   if (!fromDatabase) {
-    const who = body.action === "ping" ? await adminEmail(req) : null;
+    const who = (body.action === "ping" || body.action === "test_delivery") ? await adminEmail(req) : null;
     if (!who) {
       log("warn", "rejected a call that proved nothing");
       return send(401, { error: "Unauthorized" });
@@ -313,6 +313,34 @@ module.exports = async function handler(req, res) {
       using_names: { key: nameUsed("WAKILNI_KEY"), secret: nameUsed("WAKILNI_SECRET") },
       hosts_tried: report,
       reason: "Both values are present, but no Wakilni host accepted them." });
+  }
+
+  // A rehearsal: a made-up order goes through exactly the real path, so what Wakilni
+  // accepts or refuses is the truth about real orders. It writes nothing to the shop,
+  // so no stock moves and the day's takings are untouched. It is refused outright on
+  // the production host, because there a rehearsal is a real driver sent to a real
+  // street for an order nobody placed.
+  if (body.action === "test_delivery") {
+    if (/\/\/(api|jordan-api)\.wakilni\.com/.test(BASE))
+      return send(400, { ok: false, error: "This is Wakilni's live system. A test here would send a real driver, so it is not allowed. Test on api-dev.wakilni.com." });
+    if (!wk.enabled()) return send(200, { ok: false, skipped: "WAKILNI_ENABLED is not true" });
+    const sample = {
+      order_number: "TEST-" + Date.now().toString().slice(-6),
+      channel: "web", payment_status: "unpaid", total: 73,
+      first_name: "TEST", last_name: "DO NOT DELIVER",
+      phone: "+9611000000", email: "test@aceforathletes.com",
+      city: body.city || "Dbayeh", address1: "Test order from the ACE website",
+      address2: "Please ignore", map_link: "https://maps.google.com/?q=33.94012,35.60231",
+      notes: "Automated test — not a real order",
+      items: [{ name: "Baseline Tee", color: "Black", size: "M", qty: 1, sku: "TEST-SKU" }],
+    };
+    try {
+      const out = await dispatchOrder(sample);
+      log("info", "rehearsal accepted by Wakilni", { ref: out.tracking_id || out.bulk_id, host: BASE });
+      return send(200, { ok: true, host: BASE, sent_as: sample.order_number, ...out });
+    } catch (e) {
+      return send(200, { ok: false, host: BASE, error: String(e.message || e).slice(0, 500) });
+    }
   }
 
   const id = String(body.order_id || "");
