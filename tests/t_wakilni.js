@@ -127,6 +127,10 @@ function fakeRes() {
   t("  the same order always gets the same one",
     d.receiver_location_id === 1042, d.receiver_location_id);
 
+  t("the waybill is a string, which is what their server demands",
+    typeof d.waybill === "string", typeof d.waybill);
+  t("  and carries the order number", d.waybill === "ACE-1042", d.waybill);
+
   console.log("\n--- what the driver is told ---");
   t("the customer's name goes through", d.receiver_first_name === "Marc" && d.receiver_last_name === "J");
   t("the phone goes through", d.receiver_phone_number === "+96170123456", d.receiver_phone_number);

@@ -185,7 +185,8 @@ async function dispatchOrder(order) {
     method: "POST",
     body: JSON.stringify({
       get_order_details: true,
-      waybill: refNumber(order.order_number),
+      // Their docs say number; their server says "The waybill must be a string."
+      waybill: String(order.order_number || "").slice(0, 100),
       // their only required field, and it is OUR reference for the address, not theirs
       receiver_location_id: refNumber(order.order_number),
       receiver_id: refNumber(order.phone || order.email || order.order_number),
